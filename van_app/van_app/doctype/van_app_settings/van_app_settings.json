@@ -9,6 +9,7 @@
   "default_customer",
   "column_break_customer",
   "default_customer_type",
+  "show_all_customers",
   "section_break_payment",
   "default_payment_method",
   "column_break_payment",
@@ -51,6 +52,13 @@
    "fieldtype": "Select",
    "label": "Default Customer Type",
    "options": "\nCompany\nIndividual\nPartnership"
+  },
+  {
+   "default": "0",
+   "description": "Show every active customer the user is permitted to see in ERPNext. When off, users only see customers they created or that are assigned to them by Sales Team or ToDo.",
+   "fieldname": "show_all_customers",
+   "fieldtype": "Check",
+   "label": "Show All Customers"
   },
   {
    "fieldname": "section_break_payment",
@@ -132,7 +140,7 @@
  ],
  "issingle": 1,
  "links": [],
- "modified": "2026-12-30 12:00:00.000000",
+ "modified": "2026-12-30 18:00:00.000000",
  "modified_by": "Administrator",
  "module": "Van App",
  "name": "Van App Settings",

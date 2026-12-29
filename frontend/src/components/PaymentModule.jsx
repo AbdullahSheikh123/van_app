@@ -28,8 +28,7 @@ function PaymentModule({ customers, sales, payments, onAddPayment, loadingCustom
     if (customerSearch.trim() && !formData.customerId) {
       const filtered = customers.filter(customer =>
         customer.name.toLowerCase().includes(customerSearch.toLowerCase()) ||
-        (customer.custom_customer_name_english || customer.name)?.toLowerCase().includes(customerSearch.toLowerCase()) ||
-        (customer.custom_customer_name_arabic || '')?.toLowerCase().includes(customerSearch.toLowerCase())
+        (customer.custom_customer_name_english || customer.name)?.toLowerCase().includes(customerSearch.toLowerCase())
       );
       setFilteredCustomers(filtered);
       setShowCustomerResults(true);
@@ -368,9 +367,6 @@ function PaymentModule({ customers, sales, payments, onAddPayment, loadingCustom
                           onMouseLeave={(e) => e.currentTarget.style.background = 'white'}
                         >
                           <div className="font-semibold">{customer.custom_customer_name_english || customer.name}</div>
-                          {customer.custom_customer_name_arabic && (
-                            <div className="text-sm text-gray-500 mt-1">{customer.custom_customer_name_arabic}</div>
-                          )}
                           {customer.balance !== undefined && customer.balance !== null && (
                             <div className="text-sm text-gray-600 mt-1">
                               Balance: <SARSymbol size={16} /> {customer.balance.toFixed(2)}
@@ -426,9 +422,6 @@ function PaymentModule({ customers, sales, payments, onAddPayment, loadingCustom
                       <div style={{ fontSize: '0.875rem', color: 'var(--gray-600)', marginBottom: '4px', paddingRight: '32px' }}>Selected Customer:</div>
                       <div className="font-semibold" style={{ paddingRight: '32px' }}>
                         {selectedCustomer.custom_customer_name_english || selectedCustomer.name}
-                        {selectedCustomer.custom_customer_name_arabic && (
-                          <div className="text-xs text-gray-500 mt-1">{selectedCustomer.custom_customer_name_arabic}</div>
-                        )}
                       </div>
                       {selectedCustomer.balance !== undefined && selectedCustomer.balance !== null && (
                         <div style={{ fontSize: '0.875rem', color: 'var(--gray-600)', marginTop: '4px' }}>

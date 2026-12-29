@@ -1,6 +1,17 @@
 import * as React from 'react';
 import { useState, useEffect } from 'react';
-import { Download, X } from 'lucide-react';
+import { Download, Share, X } from 'lucide-react';
+
+// iPhone and iPad never fire beforeinstallprompt; users must add the app from the Share menu.
+// iPadOS reports itself as a Mac, but unlike a Mac it has a touch screen.
+const isIOS = () =>
+  /iPhone|iPad|iPod/.test(navigator.userAgent) ||
+  (navigator.userAgent.includes('Macintosh') && navigator.maxTouchPoints > 1);
+
+const dismissedRecently = () => {
+  const dismissed = parseInt(localStorage.getItem('pwa-install-dismissed'), 10);
+  return Date.now() - dismissed < 7 * 24 * 60 * 60 * 1000; // false if never dismissed
+};
 
 function InstallPrompt() {
   const [deferredPrompt, setDeferredPrompt] = useState(null);
@@ -15,11 +26,16 @@ function InstallPrompt() {
       return;
     }
 
+    if (isIOS()) {
+      setShowPrompt(!dismissedRecently());
+      return;
+    }
+
     // Listen for beforeinstallprompt event
     const handleBeforeInstallPrompt = (e) => {
       e.preventDefault();
       setDeferredPrompt(e);
-      setShowPrompt(true);
+      setShowPrompt(!dismissedRecently());
     };
 
     window.addEventListener('beforeinstallprompt', handleBeforeInstallPrompt);
@@ -58,19 +74,9 @@ function InstallPrompt() {
     localStorage.setItem('pwa-install-dismissed', Date.now().toString());
   };
 
-  // Don't show if already installed or if dismissed recently
-  useEffect(() => {
-    const dismissed = localStorage.getItem('pwa-install-dismissed');
-    if (dismissed) {
-      const dismissedTime = parseInt(dismissed, 10);
-      const daysSinceDismissed = (Date.now() - dismissedTime) / (1000 * 60 * 60 * 24);
-      if (daysSinceDismissed < 7) {
-        setShowPrompt(false);
-      }
-    }
-  }, []);
+  const showIOSSteps = isIOS();
 
-  if (isInstalled || !showPrompt || !deferredPrompt) {
+  if (isInstalled || !showPrompt || (!deferredPrompt && !showIOSSteps)) {
     return null;
   }
 
@@ -83,16 +89,25 @@ function InstallPrompt() {
         <div className="install-prompt-text">
           <div className="install-prompt-title">Install VAN_APP</div>
           <div className="install-prompt-description">
-            Install this app on your device for a better experience
+            {showIOSSteps ? (
+              <>
+                Tap the Share button <Share size={14} style={{ verticalAlign: '-2px' }} aria-label="Share" /> in
+                Chrome or Safari, then choose <strong>Add to Home Screen</strong>
+              </>
+            ) : (
+              'Install this app on your device for a better experience'
+            )}
           </div>
         </div>
         <div className="install-prompt-actions">
-          <button
-            className="btn btn-primary btn-sm"
-            onClick={handleInstallClick}
-          >
-            Install
-          </button>
+          {!showIOSSteps && (
+            <button
+              className="btn btn-primary btn-sm"
+              onClick={handleInstallClick}
+            >
+              Install
+            </button>
+          )}
           <button
             className="btn btn-secondary btn-sm btn-icon"
             onClick={handleDismiss}

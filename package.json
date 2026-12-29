@@ -5,8 +5,8 @@
   "scripts": {
     "postinstall": "cd frontend && npm install --include=dev --no-audit --no-fund",
     "dev": "cd frontend && npm run dev",
-    "build": "cd frontend && npm run build",
-    "build:frontend": "cd frontend && npm run build",
+    "build": "cd frontend && (npm ls vite --depth=0 || npm install --include=dev --no-audit --no-fund) && npm run build",
+    "build:frontend": "npm run build",
     "lint": "cd frontend && npm run lint"
   }
 }

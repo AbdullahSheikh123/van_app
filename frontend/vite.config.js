@@ -58,7 +58,7 @@ export default defineConfig(({ mode }) => ({
         short_name: 'VAN_APP',
         description: 'Complete field sales solution with customer management, invoicing, payments, and stock tracking',
         theme_color: '#3b82f6',
-        background_color: '#3b82f6',
+        background_color: '#ffffff',
         display: 'standalone',
         orientation: 'any',
         scope: '/pwa',
@@ -69,9 +69,12 @@ export default defineConfig(({ mode }) => ({
           { src: '/assets/van_app/pwa/icon-128x128.png', sizes: '128x128', type: 'image/png', purpose: 'any' },
           { src: '/assets/van_app/pwa/icon-144x144.png', sizes: '144x144', type: 'image/png', purpose: 'any' },
           { src: '/assets/van_app/pwa/icon-152x152.png', sizes: '152x152', type: 'image/png', purpose: 'any' },
-          { src: '/assets/van_app/pwa/icon-192x192.png', sizes: '192x192', type: 'image/png', purpose: 'any maskable' },
+          { src: '/assets/van_app/pwa/icon-192x192.png', sizes: '192x192', type: 'image/png', purpose: 'any' },
           { src: '/assets/van_app/pwa/icon-384x384.png', sizes: '384x384', type: 'image/png', purpose: 'any' },
-          { src: '/assets/van_app/pwa/icon-512x512.png', sizes: '512x512', type: 'image/png', purpose: 'any maskable' },
+          { src: '/assets/van_app/pwa/icon-512x512.png', sizes: '512x512', type: 'image/png', purpose: 'any' },
+          // Android crops maskable icons to a circle, so these keep a solid background
+          { src: '/assets/van_app/pwa/icon-maskable-192x192.png', sizes: '192x192', type: 'image/png', purpose: 'maskable' },
+          { src: '/assets/van_app/pwa/icon-maskable-512x512.png', sizes: '512x512', type: 'image/png', purpose: 'maskable' },
         ],
         shortcuts: [
           { name: 'New Sale', short_name: 'Sale', description: 'Create a new sales invoice', url: '/pwa?view=sales', icons: [{ src: '/assets/van_app/pwa/icon-192x192.png', sizes: '192x192' }] },

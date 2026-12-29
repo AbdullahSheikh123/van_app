@@ -1381,7 +1381,6 @@ function QuotationModule({ customers = [], items = [] }) {
                     onMouseLeave={(e) => (e.currentTarget.style.background = 'transparent')}
                   >
                     <div style={{ fontWeight: 600 }}>{c.custom_customer_name_english || c.name}</div>
-                    {c.custom_customer_name_arabic && <div style={{ fontSize: '0.75rem', color: 'var(--gray-500)' }}>{c.custom_customer_name_arabic}</div>}
                     {c.mobile && <div style={{ fontSize: '0.75rem', color: 'var(--gray-500)' }}>📱 {c.mobile}</div>}
                   </div>
                 ))
@@ -1411,7 +1410,6 @@ function QuotationModule({ customers = [], items = [] }) {
                 return customer ? (
                   <>
                     <div className="font-semibold">{customer.custom_customer_name_english || customer.name}</div>
-                    {customer.custom_customer_name_arabic && <div className="text-xs text-gray-500 mt-1">{customer.custom_customer_name_arabic}</div>}
                     {customer.mobile && <div className="text-xs text-gray-500 mt-1">📱 {customer.mobile}</div>}
                   </>
                 ) : null;

@@ -56,20 +56,7 @@ function Login({ onLogin }) {
           textAlign: 'center',
           marginBottom: 'var(--space-8)'
         }}>
-          <div style={{
-            display: 'inline-flex',
-            alignItems: 'center',
-            justifyContent: 'center',
-            width: '80px',
-            height: '80px',
-            borderRadius: '50%',
-            background: 'linear-gradient(135deg, var(--primary) 0%, var(--primary-light) 100%)',
-            marginBottom: 'var(--space-4)',
-            boxShadow: '0 4px 12px rgba(59, 130, 246, 0.3)',
-            padding: '12px'
-          }}>
-            <img src={assetUrl('icon.png')} alt="Logo" style={{ width: '100%', height: '100%', objectFit: 'contain' }} />
-          </div>
+          <img src={assetUrl('icon.png')} alt="Logo" style={{ width: '120px', height: '120px', objectFit: 'contain' }} />
           <h1 style={{
             fontSize: '1.75rem',
             fontWeight: 700,

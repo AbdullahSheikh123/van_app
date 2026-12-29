@@ -14,18 +14,17 @@ import {
 } from '../services/api';
 import SARSymbol from './SARSymbol';
 
-function CustomerModule({ customers, sales, payments, onAddCustomer, loadingCustomers }) {
+function CustomerModule({ customers, sales, payments, onAddCustomer, loadingCustomers, loadError }) {
   const [view, setView] = useState('list'); // 'list', 'create', 'statement'
   const [selectedCustomer, setSelectedCustomer] = useState(null);
   const [submitting, setSubmitting] = useState(false);
   const [transactions, setTransactions] = useState([]);
   const [loadingTransactions, setLoadingTransactions] = useState(false);
   const emptyCustomerForm = {
-    custom_customer_name_arabic: '',
+    customer_name: '',
     customer_type: '', // '' = use the default from PWA Settings
     territory: '', // '' = use the ERP default
-    mobile: '',
-    cr_no: ''
+    mobile: ''
   };
   const [formData, setFormData] = useState(emptyCustomerForm);
   const [pwaSettings, setPwaSettings] = useState({});
@@ -44,8 +43,6 @@ function CustomerModule({ customers, sales, payments, onAddCustomer, loadingCust
   const [addressFormData, setAddressFormData] = useState({
     address_title: '',
     address_line1: '',
-    custom_building_number: '',
-    custom_area: '',
     city: '',
     country: 'Saudi Arabia',
     pincode: ''
@@ -75,8 +72,6 @@ function CustomerModule({ customers, sales, payments, onAddCustomer, loadingCust
       setAddressFormData({
         address_title: existingAddress.address_title || '',
         address_line1: existingAddress.address_line1 || '',
-        custom_building_number: existingAddress.custom_building_number || '',
-        custom_area: existingAddress.custom_area || '',
         city: existingAddress.city || '',
         country: existingAddress.country || 'Saudi Arabia',
         pincode: existingAddress.pincode || ''
@@ -87,8 +82,6 @@ function CustomerModule({ customers, sales, payments, onAddCustomer, loadingCust
       setAddressFormData({
         address_title: '',
         address_line1: '',
-        custom_building_number: '',
-        custom_area: '',
         city: '',
         country: 'Saudi Arabia',
         pincode: ''
@@ -103,8 +96,6 @@ function CustomerModule({ customers, sales, payments, onAddCustomer, loadingCust
     setAddressFormData({
       address_title: address.address_title || '',
       address_line1: address.address_line1 || '',
-      custom_building_number: address.custom_building_number || '',
-      custom_area: address.custom_area || '',
       city: address.city || '',
       country: address.country || 'Saudi Arabia',
       pincode: address.pincode || ''
@@ -121,9 +112,8 @@ function CustomerModule({ customers, sales, payments, onAddCustomer, loadingCust
     }
 
     // Validate backend-mandatory fields (backend requires non-empty values)
-    if (!addressFormData.address_title || !addressFormData.custom_building_number || 
-        !addressFormData.custom_area || !addressFormData.pincode) {
-      alert('Please fill in all fields. The following are required: Address Title, Building Number, Area, and Pincode.');
+    if (!addressFormData.address_title || !addressFormData.pincode) {
+      alert('Please fill in all fields. The following are required: Address Title and Pincode.');
       return;
     }
 
@@ -137,13 +127,10 @@ function CustomerModule({ customers, sales, payments, onAddCustomer, loadingCust
       }
 
       // Prepare address data exactly as required by API
-      // Only these 8 fields should be sent
       const addressData = {
         customer: customerName.trim(),
         address_title: addressFormData.address_title.trim(),
         address_line1: addressFormData.address_line1.trim(),
-        custom_building_number: addressFormData.custom_building_number.trim(),
-        custom_area: addressFormData.custom_area.trim(),
         city: addressFormData.city.trim(),
         country: addressFormData.country.trim() || 'Saudi Arabia',
         pincode: addressFormData.pincode.trim()
@@ -170,8 +157,6 @@ function CustomerModule({ customers, sales, payments, onAddCustomer, loadingCust
       setAddressFormData({
         address_title: '',
         address_line1: '',
-        custom_building_number: '',
-        custom_area: '',
         city: '',
         country: 'Saudi Arabia',
         pincode: ''
@@ -210,8 +195,6 @@ function CustomerModule({ customers, sales, payments, onAddCustomer, loadingCust
     setAddressFormData({
       address_title: '',
       address_line1: '',
-      custom_building_number: '',
-      custom_area: '',
       city: '',
       country: 'Saudi Arabia',
       pincode: ''
@@ -336,32 +319,6 @@ function CustomerModule({ customers, sales, payments, onAddCustomer, loadingCust
             value={addressFormData.address_line1}
             onChange={handleAddressChange}
             placeholder="Enter street address"
-            required
-          />
-        </div>
-
-        <div className="form-group">
-          <label className="form-label">Building Number *</label>
-          <input
-            type="text"
-            name="custom_building_number"
-            className="form-input"
-            value={addressFormData.custom_building_number}
-            onChange={handleAddressChange}
-            placeholder="Building number"
-            required
-          />
-        </div>
-
-        <div className="form-group">
-          <label className="form-label">Area *</label>
-          <input
-            type="text"
-            name="custom_area"
-            className="form-input"
-            value={addressFormData.custom_area}
-            onChange={handleAddressChange}
-            placeholder="Area/Neighborhood"
             required
           />
         </div>
@@ -495,13 +452,6 @@ function CustomerModule({ customers, sales, payments, onAddCustomer, loadingCust
               </div>
               <div className="text-sm" style={{ color: 'var(--gray-700)', lineHeight: '1.6' }}>
                 <div>{address.address_line1}</div>
-                {(address.custom_building_number || address.custom_area) && (
-                  <div>
-                    {address.custom_building_number && `Building ${address.custom_building_number}`}
-                    {address.custom_building_number && address.custom_area && ', '}
-                    {address.custom_area}
-                  </div>
-                )}
                 <div>
                   {address.city}
                   {address.city && address.country && ', '}
@@ -596,9 +546,9 @@ function CustomerModule({ customers, sales, payments, onAddCustomer, loadingCust
                   <label className="form-label">Customer Name *</label>
                   <input
                     type="text"
-                    name="custom_customer_name_arabic"
+                    name="customer_name"
                     className="form-input"
-                    value={formData.custom_customer_name_arabic}
+                    value={formData.customer_name}
                     onChange={handleChange}
                     placeholder="Enter customer name"
                     required
@@ -644,18 +594,6 @@ function CustomerModule({ customers, sales, payments, onAddCustomer, loadingCust
                     value={formData.mobile}
                     onChange={handleChange}
                     placeholder="Enter phone number"
-                  />
-                </div>
-
-                <div className="form-group">
-                  <label className="form-label">CR No</label>
-                  <input
-                    type="text"
-                    name="cr_no"
-                    className="form-input"
-                    value={formData.cr_no}
-                    onChange={handleChange}
-                    placeholder="Enter Commercial Registration Number"
                   />
                 </div>
               </div>
@@ -800,10 +738,8 @@ function CustomerModule({ customers, sales, payments, onAddCustomer, loadingCust
     if (!customerSearch.trim()) return true;
     const searchLower = customerSearch.toLowerCase();
     const englishName = (customer.custom_customer_name_english || customer.name || '').toLowerCase();
-    const arabicName = (customer.custom_customer_name_arabic || '').toLowerCase();
     const phone = (customer.mobile || '').toLowerCase();
     return englishName.includes(searchLower) ||
-           arabicName.includes(searchLower) ||
            phone.includes(searchLower);
   });
 
@@ -824,6 +760,14 @@ function CustomerModule({ customers, sales, payments, onAddCustomer, loadingCust
             <div className="empty-state-title mt-4">Loading customers...</div>
           </div>
         </div>
+      ) : loadError ? (
+        <div className="card">
+          <div className="empty-state">
+            <div className="empty-state-icon">⚠️</div>
+            <div className="empty-state-title">Customers could not be loaded</div>
+            <p>{loadError}</p>
+          </div>
+        </div>
       ) : customers.length > 0 ? (
         <div className="card">
           <div className="mb-4" style={{ position: 'relative' }}>
@@ -840,7 +784,7 @@ function CustomerModule({ customers, sales, payments, onAddCustomer, loadingCust
             <input
               type="text"
               className="form-input"
-              placeholder="Search by English name, Arabic name, or phone number..."
+              placeholder="Search by customer name or phone number..."
               value={customerSearch || ''}
               onChange={(e) => {
                 const newValue = e.target.value;
@@ -854,8 +798,7 @@ function CustomerModule({ customers, sales, payments, onAddCustomer, loadingCust
             <table className="table">
               <thead>
                 <tr>
-                  <th>English Name</th>
-                  <th>Arabic Name</th>
+                  <th>Customer Name</th>
                   <th>Phone Number</th>
                   {customers.some(c => c.balance !== undefined && c.balance !== null) && <th>Balance</th>}
                 </tr>
@@ -871,7 +814,6 @@ function CustomerModule({ customers, sales, payments, onAddCustomer, loadingCust
                     onMouseLeave={(e) => e.currentTarget.style.backgroundColor = 'transparent'}
                   >
                     <td className="font-semibold">{customer.custom_customer_name_english || customer.name || '-'}</td>
-                    <td>{customer.custom_customer_name_arabic || '-'}</td>
                     <td>{customer.mobile || '-'}</td>
                     {customers.some(c => c.balance !== undefined && c.balance !== null) && (
                       <td className="font-semibold" style={{ color: (customer.balance || 0) > 0 ? 'var(--danger)' : 'var(--gray-600)' }}>
@@ -882,7 +824,7 @@ function CustomerModule({ customers, sales, payments, onAddCustomer, loadingCust
                   ))
                 ) : (
                   <tr>
-                    <td colSpan={customers.some(c => c.balance !== undefined && c.balance !== null) ? 4 : 3} style={{ textAlign: 'center', padding: '2rem' }}>
+                    <td colSpan={customers.some(c => c.balance !== undefined && c.balance !== null) ? 3 : 2} style={{ textAlign: 'center', padding: '2rem' }}>
                       <div className="empty-state">
                         <div className="empty-state-icon">🔍</div>
                         <div className="empty-state-title">No customers found</div>
@@ -900,7 +842,7 @@ function CustomerModule({ customers, sales, payments, onAddCustomer, loadingCust
           <div className="empty-state">
             <div className="empty-state-icon">👥</div>
             <div className="empty-state-title">No customers yet</div>
-            <p>Add your first customer to get started</p>
+            <p>No customers are assigned to you. Add one, or ask your administrator to assign customers or turn on Show All Customers in Van App Settings.</p>
             <button className="btn btn-primary mt-4" onClick={() => setView('create')}>
               <Plus size={20} />
               Add First Customer

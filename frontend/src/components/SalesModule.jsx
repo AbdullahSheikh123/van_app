@@ -1452,11 +1452,6 @@ function SalesModule({ customers, items, sales, onAddSale, onAddCustomer, loadin
                           <div style={{ fontWeight: 600, marginBottom: '4px' }}>
                             {customer.custom_customer_name_english || customer.name}
                           </div>
-                          {customer.custom_customer_name_arabic && (
-                            <div style={{ fontSize: '0.75rem', color: 'var(--gray-500)', marginBottom: '2px' }}>
-                              {customer.custom_customer_name_arabic}
-                            </div>
-                          )}
                           {customer.email && (
                             <div style={{ fontSize: '0.875rem', color: 'var(--gray-600)' }}>
                               ✉️ {customer.email}
@@ -1495,11 +1490,6 @@ function SalesModule({ customers, items, sales, onAddSale, onAddCustomer, loadin
                           <div style={{ fontWeight: 600, marginBottom: '4px' }}>
                             {customer.custom_customer_name_english || customer.name}
                           </div>
-                          {customer.custom_customer_name_arabic && (
-                            <div style={{ fontSize: '0.75rem', color: 'var(--gray-500)', marginBottom: '2px' }}>
-                              {customer.custom_customer_name_arabic}
-                            </div>
-                          )}
                         {customer.email && (
                           <div style={{ fontSize: '0.875rem', color: 'var(--gray-600)' }}>
                             ✉️ {customer.email}
@@ -1526,9 +1516,6 @@ function SalesModule({ customers, items, sales, onAddSale, onAddCustomer, loadin
                     <div>
                       <div className="text-xs text-gray-600 mb-1">Customer Name</div>
                       <div className="font-semibold">{customer.custom_customer_name_english || customer.name}</div>
-                      {customer.custom_customer_name_arabic && (
-                        <div className="text-xs text-gray-500 mt-1">{customer.custom_customer_name_arabic}</div>
-                      )}
                     </div>
                     <div>
                       <div className="text-xs text-gray-600 mb-1">Customer Group</div>
@@ -1912,9 +1899,6 @@ function SalesModule({ customers, items, sales, onAddSale, onAddCustomer, loadin
                   <div className="font-semibold">
                     {invoice.customerEnglishName || invoice.customerName || invoice.customer}
                   </div>
-                  {invoice.customerArabicName && (
-                    <div className="text-sm text-gray-500 mt-1">{invoice.customerArabicName}</div>
-                  )}
                   {invoice.customerMobile && (
                     <div className="text-sm text-gray-600 mt-1">📱 {invoice.customerMobile}</div>
                   )}

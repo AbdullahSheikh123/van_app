@@ -99,6 +99,7 @@ function AppContent({ onLogout }) {
   const [payments, setPayments] = useState([]); // Will be fetched from API when endpoint is available
   const [stockRows, setStockRows] = useState([]); // One row per item and warehouse
   const [stockError, setStockError] = useState('');
+  const [customersError, setCustomersError] = useState('');
 
   // One entry per item, for the item pickers: stock added up over the user's warehouses
   const items = useMemo(() => {
@@ -115,6 +116,7 @@ function AppContent({ onLogout }) {
     if (!force && loadedRefs.current.customers) return;
 
     setDataStatus(prev => ({ ...prev, customers: 'loading' }));
+    setCustomersError('');
     try {
       const customersData = await getCustomers();
       setCustomers(customersData);
@@ -123,6 +125,7 @@ function AppContent({ onLogout }) {
     } catch (error) {
       console.error('Error fetching customers:', error);
       loadedRefs.current.customers = false;
+      setCustomersError(error.message || 'Unknown error');
       setDataStatus(prev => ({ ...prev, customers: 'error' }));
       throw error;
     }
@@ -420,7 +423,7 @@ function AppContent({ onLogout }) {
           <Routes>
             <Route path="/dashboard" element={<Dashboard sales={sales} payments={payments} customers={customers} loadingSales={dataStatus.sales === 'loading'} loadingPayments={dataStatus.payments === 'loading'} loadingCustomers={dataStatus.customers === 'loading'} />} />
             <Route path="/sales" element={<SalesModule customers={customers} items={items} sales={sales} onAddSale={handleAddSale} onAddCustomer={handleAddCustomer} loadingCustomers={dataStatus.customers === 'loading'} loadingItems={dataStatus.items === 'loading'} loadingSales={dataStatus.sales === 'loading'} />} />
-            <Route path="/customers" element={<CustomerModule customers={customers} sales={sales} payments={payments} onAddCustomer={handleAddCustomer} loadingCustomers={dataStatus.customers === 'loading'} />} />
+            <Route path="/customers" element={<CustomerModule customers={customers} loadError={customersError} sales={sales} payments={payments} onAddCustomer={handleAddCustomer} loadingCustomers={dataStatus.customers === 'loading'} />} />
             <Route path="/returns" element={<SalesReturnModule customers={customers} sales={sales} loadingSales={dataStatus.sales === 'loading'} loadingCustomers={dataStatus.customers === 'loading'} />} />
             <Route path="/payments" element={<PaymentModule customers={customers} sales={sales} payments={payments} onAddPayment={handleAddPayment} loadingCustomers={dataStatus.customers === 'loading'} loadingPayments={dataStatus.payments === 'loading'} loadingSales={dataStatus.sales === 'loading'} />} />
             <Route path="/stock" element={<StockModule items={stockRows} loadingItems={dataStatus.items === 'loading'} error={stockError} onRefresh={refreshStock} />} />

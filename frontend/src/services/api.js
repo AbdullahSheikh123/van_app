@@ -269,7 +269,6 @@ const apiRequest = async (endpoint, options = {}, useCache = false) => {
  */
 const transformCustomerFromAPI = (apiCustomer) => {
   const englishName = apiCustomer.customer_name || apiCustomer.custom_customer_name_english || apiCustomer.name || '';
-  const arabicName = apiCustomer.custom_customer_name_arabic || '';
   return {
     id: apiCustomer.name || apiCustomer.customer_name || `CUST${Math.random().toString(36).substr(2, 9)}`,
     name: englishName,
@@ -281,8 +280,7 @@ const transformCustomerFromAPI = (apiCustomer) => {
     customer_type: apiCustomer.customer_type || 'Individual',
     customer_group: apiCustomer.customer_group || 'Commercial',
     territory: apiCustomer.territory || '',
-    custom_customer_name_english: englishName,
-    custom_customer_name_arabic: arabicName
+    custom_customer_name_english: englishName
   };
 };
 
@@ -292,15 +290,11 @@ const transformCustomerFromAPI = (apiCustomer) => {
  * @returns {Object} Customer in API format
  */
 const transformCustomerToAPI = (uiCustomer) => {
-  // Always use the custom field names as required by the API
   return {
-    custom_customer_name_english: uiCustomer.custom_customer_name_english || '',
-    customer_name: uiCustomer.customer_name || uiCustomer.custom_customer_name_arabic || '',
-    custom_customer_name_arabic: uiCustomer.custom_customer_name_arabic || '',
+    customer_name: (uiCustomer.customer_name || '').trim(),
     mobile_no: (uiCustomer.mobile || '').trim(),
     customer_type: uiCustomer.customer_type || '',
     territory: uiCustomer.territory || '', // '' = backend applies the ERP default
-    custom_cr_number: uiCustomer.custom_cr_number || uiCustomer.cr_no || ''
   };
 };
 
@@ -707,9 +701,13 @@ export const updateItem = async (itemData) => {
  */
 export const getCustomers = async () => {
   const response = await apiRequest('/method/van_app.pwa.get_customers_list', {}, true);
-  // API returns {message: {status: "success", count: 29, data: [...]}} format
-  const message = response.message || {};
-  const customers = message.data || message || [];
+  let customers;
+  try {
+    customers = requireSuccess(response, 'ERP did not return the customer list').data;
+  } catch (error) {
+    invalidateCache('get_customers_list'); // the error came as HTTP 200, so it was cached
+    throw error;
+  }
   // Transform API format to UI format
   return Array.isArray(customers) ? customers.map(transformCustomerFromAPI) : [];
 };
@@ -751,8 +749,6 @@ export const createCustomer = async (customerData) => {
  * @param {string} addressData.customer - Customer name
  * @param {string} addressData.address_title - Address title (e.g., "Office Address")
  * @param {string} addressData.address_line1 - Address line 1 (required)
- * @param {string} addressData.custom_building_number - Building number
- * @param {string} addressData.custom_area - Area
  * @param {string} addressData.city - City (required)
  * @param {string} addressData.country - Country (required, default: "Saudi Arabia")
  * @param {string} addressData.pincode - Pincode
@@ -765,8 +761,6 @@ export const createCustomerAddress = async (addressData) => {
       customer: addressData.customer,
       address_title: addressData.address_title,
       address_line1: addressData.address_line1,
-      custom_building_number: addressData.custom_building_number,
-      custom_area: addressData.custom_area,
       city: addressData.city,
       country: addressData.country,
       pincode: addressData.pincode
@@ -860,8 +854,6 @@ export const getCustomerAddresses = async (customerName) => {
  * @param {string} addressData.address_name - Address ID (required by the backend)
  * @param {string} addressData.address_title - Address title
  * @param {string} addressData.address_line1 - Address line 1
- * @param {string} addressData.custom_building_number - Building number
- * @param {string} addressData.custom_area - Area
  * @param {string} addressData.city - City
  * @param {string} addressData.country - Country
  * @param {string} addressData.pincode - Pincode
@@ -883,8 +875,6 @@ export const updateCustomerAddress = async (addressData) => {
       address_name: addressFields.address_name,
       address_title: addressFields.address_title,
       address_line1: addressFields.address_line1,
-      custom_building_number: addressFields.custom_building_number,
-      custom_area: addressFields.custom_area,
       city: addressFields.city,
       country: addressFields.country,
       pincode: addressFields.pincode

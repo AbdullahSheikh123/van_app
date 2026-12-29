@@ -933,12 +933,6 @@ def get_item_details():
                     {"customer_name": customer_param, "disabled": 0},
                     "name"
                 )
-            if not customer:
-                customer = frappe.db.get_value(
-                    "Customer",
-                    {"custom_customer_name_arabic": customer_param, "disabled": 0},
-                    "name"
-                )
 
         item = frappe.get_doc("Item", item_code)
 
@@ -1579,6 +1573,15 @@ def build_consolidated_taxes(company):
 
 
 
+def _show_all_customers():
+    """True if Van App Settings lets every user see all customers, not only assigned ones."""
+    if not frappe.db.exists("DocType", "Van App Settings"):
+        return False
+    if not frappe.get_meta("Van App Settings").has_field("show_all_customers"):
+        return False
+    return bool(cint(frappe.db.get_single_value("Van App Settings", "show_all_customers")))
+
+
 @frappe.whitelist(allow_guest=False, methods=["GET"])
 def get_customers_list():
     """
@@ -1587,7 +1590,9 @@ def get_customers_list():
     Only for logged-in users. Shows customers assigned to the current user:
     - Sales Team: Customer's Sales Team contains current user's Sales Person (Employee -> Sales Person), OR
     - Owner: Customer owner is current user, OR
-    - ToDo: Customer is assigned to current user via ToDo (allocated_to).
+    - ToDo: Customer is assigned to current user via ToDo (allocated_to), OR
+    - Van App Settings > Show All Customers is on: every active customer that the user's
+      ERPNext permissions allow.
 
     Used by Sales, Quotations, Sales Orders, Returns, and Payment Collection.
 
@@ -1632,11 +1637,9 @@ def get_customers_list():
                 "name",
                 "customer_name",
                 "owner",
-                "custom_customer_name_arabic",
                 "customer_type",
                 "customer_group",
                 "territory",
-                "custom_cr_number",
                 "mobile_no",
                 "email_id",
                 "customer_primary_contact",
@@ -1701,39 +1704,38 @@ def get_customers_list():
         # VISIBILITY: show customers assigned to current user
         # - Sales Team contains user's Sales Person, OR owner = current user, OR assigned via ToDo
         # -------------------------------------------------
-        for cust in customers:
-            sales_team = frappe.get_all(
+        visible_names = set(assigned_customer_names)
+        if sales_person:
+            visible_names.update(frappe.get_all(
                 "Sales Team",
-                filters={"parent": cust["name"]},
-                fields=["sales_person"],
-            )
-            by_sales_team = bool(
-                sales_person
-                and sales_team
-                and any(st.get("sales_person") == sales_person for st in sales_team)
-            )
-            by_owner = cust.get("owner") == current_user
-            by_todo = cust["name"] in assigned_customer_names
-            include_customer = by_sales_team or by_owner or by_todo
+                filters={"parenttype": "Customer", "sales_person": sales_person},
+                pluck="parent",
+            ))
+        if _show_all_customers():
+            # get_list applies the user's ERPNext permissions, unlike get_all
+            visible_names.update(frappe.get_list(
+                "Customer", filters={"disabled": 0}, pluck="name", limit_page_length=0
+            ))
 
-            if not include_customer:
+        # Outstanding of invoices created by this user, for all customers in one query
+        outstanding_by_customer = dict(frappe.db.sql(
+            """
+            SELECT customer, SUM(outstanding_amount)
+            FROM `tabSales Invoice`
+            WHERE owner = %s AND docstatus = 1
+            GROUP BY customer
+            """,
+            (current_user,),
+        ))
+
+        for cust in customers:
+            if cust["owner"] != current_user and cust["name"] not in visible_names:
                 continue
 
             if not cust.get("mobile_no"):
                 cust["mobile_no"] = contact_mobile_map.get(cust["name"], "")
 
-            # -------------------------
-            # OUTSTANDING (USER-CREATED ONLY)
-            # -------------------------
-            outstanding = frappe.db.sql("""
-                SELECT SUM(outstanding_amount)
-                FROM `tabSales Invoice`
-                WHERE customer = %s
-                  AND owner = %s
-                  AND docstatus = 1
-            """, (cust["name"], current_user))[0][0]
-
-            cust["outstanding_amount"] = flt(outstanding or 0)
+            cust["outstanding_amount"] = flt(outstanding_by_customer.get(cust["name"]))
 
             result.append(cust)
 
@@ -1810,7 +1812,6 @@ def create_customer():
         "customer_group": "Commercial",   (optional)
         "territory": "Saudi Arabia",      (optional)
         "mobile_no": "0300 1234567",       (optional, saved on the Customer Primary Contact)
-        "custom_cr_number": "1010000000"
     }
     
     Returns:
@@ -1861,10 +1862,6 @@ def create_customer():
             # ERPNext creates a Contact from this and sets it as Customer Primary Contact
             "mobile_no": mobile_no or None,
         }
-        if data.get("custom_cr_number"):
-            doc_dict["custom_cr_number"] = data.get("custom_cr_number")
-        if data.get("custom_customer_name_arabic") is not None:
-            doc_dict["custom_customer_name_arabic"] = data.get("custom_customer_name_arabic")
         customer_doc = frappe.get_doc(doc_dict)
         
         # Add sales person to sales_team with 100% contribution
@@ -1884,7 +1881,6 @@ def create_customer():
             "data": {
                 "name": customer_doc.name,
                 "customer_name": customer_doc.customer_name,
-                "custom_customer_name_arabic": customer_doc.get("custom_customer_name_arabic"),
                 "customer_type": customer_doc.customer_type,
                 "customer_group": customer_doc.customer_group,
                 "territory": customer_doc.territory,
@@ -1905,14 +1901,12 @@ def create_customer():
 @frappe.whitelist(allow_guest=False, methods=["POST"])
 def create_customer_address():
     """
-    Create Address for Customer according to custom mandatory fields.
+    Create Address for Customer.
 
     Required Fields:
     - customer
     - address_title
     - address_line1
-    - custom_building_number
-    - custom_area
     - country
     - pincode
     """
@@ -1926,8 +1920,6 @@ def create_customer_address():
         customer = data.get("customer")
         address_title = data.get("address_title")
         address_line1 = data.get("address_line1")
-        building = data.get("custom_building_number")
-        area = data.get("custom_area")
         country = data.get("country")
         pincode = data.get("pincode")
 
@@ -1943,8 +1935,6 @@ def create_customer_address():
         missing = []
         if not address_title: missing.append("address_title")
         if not address_line1: missing.append("address_line1")
-        if not building: missing.append("custom_building_number")
-        if not area: missing.append("custom_area")
         if not country: missing.append("country")
         if not pincode: missing.append("pincode")
 
@@ -1964,8 +1954,6 @@ def create_customer_address():
             "address_type": data.get("address_type", "Billing"),
 
             "address_line1": address_line1,
-            "custom_building_number": building,
-            "custom_area": area,
             "city": data.get("city"),          # Optional
             "state": data.get("state"),        # Optional
             "country": country,
@@ -2062,7 +2050,6 @@ def update_customer_address():
         # -----------------------------
         editable_fields = [
             "address_title", "address_type", "address_line1", "address_line2",
-            "custom_building_number", "custom_area",
             "city", "state", "country", "pincode",
             "phone", "email_id",
             "is_primary_address", "is_shipping_address", "disabled"
@@ -2200,8 +2187,6 @@ def get_customer_with_addresses():
                 "pincode",
                 "phone",
                 "email_id",
-                "custom_building_number",
-                "custom_area",
                 "is_primary_address",
                 "is_shipping_address",
                 "modified"
@@ -3219,7 +3204,6 @@ def create_sales_invoice():
         customer = (
             frappe.db.get_value("Customer", {"name": customer_param, "disabled": 0}, "name")
             or frappe.db.get_value("Customer", {"customer_name": customer_param, "disabled": 0}, "name")
-            or frappe.db.get_value("Customer", {"custom_customer_name_arabic": customer_param, "disabled": 0}, "name")
         )
 
         if not customer:
@@ -3537,14 +3521,9 @@ def get_invoice_details():
         doc = frappe.get_doc("Sales Invoice", invoice_name)
 
         # -------------------------
-        # CUSTOMER NAMES (customer_name = English, custom_customer_name_arabic = Arabic)
+        # CUSTOMER NAME
         # -------------------------
         customer_name_english = doc.customer_name or ""
-        customer_name_arabic = frappe.db.get_value(
-            "Customer",
-            doc.customer,
-            "custom_customer_name_arabic"
-        ) or ""
 
         # -------------------------
         # MODE OF PAYMENT  ✅ FIX
@@ -3616,7 +3595,6 @@ def get_invoice_details():
                 "customer": doc.customer,
                 "customer_name": customer_name_english,           # English (standard field)
                 "customer_name_english": customer_name_english,
-                "customer_name_arabic": customer_name_arabic,     # Arabic (custom field)
 
                 "company": doc.company,
                 "custom_mode_of_payment": custom_mode_of_payment,  # ✅ now works
@@ -3695,7 +3673,6 @@ def update_sales_invoice():
             customer = (
                 frappe.db.get_value("Customer", {"name": customer_param, "disabled": 0}, "name")
                 or frappe.db.get_value("Customer", {"customer_name": customer_param, "disabled": 0}, "name")
-                or frappe.db.get_value("Customer", {"custom_customer_name_arabic": customer_param, "disabled": 0}, "name")
             )
 
             if not customer:
