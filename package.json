@@ -3,6 +3,7 @@
   "private": true,
   "description": "VAN_APP - frontend and backend in one app",
   "scripts": {
+    "postinstall": "cd frontend && npm install --include=dev --no-audit --no-fund",
     "dev": "cd frontend && npm run dev",
     "build": "cd frontend && npm run build",
     "build:frontend": "cd frontend && npm run build",
