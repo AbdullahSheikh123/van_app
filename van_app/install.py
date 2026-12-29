@@ -6,6 +6,7 @@ OLD_SETTINGS = "Fateh PWA Settings"  # name of the settings before the app was r
 
 def after_install():
     copy_old_settings()
+    set_setting_defaults()
 
 
 def copy_old_settings():
@@ -20,3 +21,13 @@ def copy_old_settings():
     for row in rows:
         if row.value and meta.has_field(row.field):
             frappe.db.set_single_value(SETTINGS, row.field, row.value)
+
+
+def set_setting_defaults():
+    """
+    Store the settings that are on by default. Frappe does not apply a field's default to a
+    settings document that is already saved, so without this they would read as off.
+    """
+    field = "allow_rate_edit_quotation"
+    if not frappe.db.exists("Singles", {"doctype": SETTINGS, "field": field}):
+        frappe.db.set_single_value(SETTINGS, field, 1)

@@ -379,7 +379,8 @@ const transformInvoiceFromAPI = (apiInvoice) => {
     pdf_url: apiInvoice.pdf_url || '',
     is_pos,
     payments,
-    custom_mode_of_payment
+    custom_mode_of_payment,
+    empties: Array.isArray(apiInvoice.empties) ? apiInvoice.empties : []
   };
 };
 
@@ -435,6 +436,9 @@ const transformInvoiceToAPI = (uiInvoice) => {
   if (uiInvoice.mode_of_payment) {
     apiData.mode_of_payment = uiInvoice.mode_of_payment;
   }
+  if (uiInvoice.empties) {
+    apiData.empties = uiInvoice.empties;
+  }
 
   return apiData;
 };
@@ -471,6 +475,9 @@ const buildPartialInvoiceUpdate = (uiInvoice) => {
   }
   if (uiInvoice.mode_of_payment !== undefined) { // '' = Credit
     payload.mode_of_payment = uiInvoice.mode_of_payment;
+  }
+  if (uiInvoice.empties) {
+    payload.empties = uiInvoice.empties;
   }
 
   // Items (rate to 2 decimal places)

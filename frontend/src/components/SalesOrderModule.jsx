@@ -73,6 +73,9 @@ function SalesOrderModule({ customers = [], items = [] }) {
   const [errorDialog, setErrorDialog] = useState({ isOpen: false, title: '', message: '' });
   const [taxInfo, setTaxInfo] = useState({ rate: 15, included_in_print_rate: false });
   const [taxExclusiveEnabled, setTaxExclusiveEnabled] = useState(false);
+  // Van App Settings > Pricing
+  const [allowRateEdit, setAllowRateEdit] = useState(false);
+  const [allowDiscount, setAllowDiscount] = useState(false);
 
   const [deliveryDate, setDeliveryDate] = useState(() => new Date().toISOString().split('T')[0]);
   const [poNo, setPoNo] = useState('');
@@ -158,6 +161,8 @@ function SalesOrderModule({ customers = [], items = [] }) {
     }).catch(() => {});
     getPwaSettings().then((settings) => {
       setTaxExclusiveEnabled(!!settings?.enable_tax_exclusive_rate);
+      setAllowRateEdit(!!settings?.allow_rate_edit_sales_order);
+      setAllowDiscount(!!settings?.allow_discount);
     }).catch(() => {});
   }, []);
 
@@ -674,7 +679,9 @@ function SalesOrderModule({ customers = [], items = [] }) {
       setErrorDialog({
         isOpen: true,
         title: 'Validation Error',
-        message: `Please enter a valid price for: ${itemNames}`
+        message: allowRateEdit
+          ? `Please enter a valid price for: ${itemNames}`
+          : `No price found in ERP for: ${itemNames}. Ask the office to add an Item Price, then add the item again.`
       });
       return;
     }
@@ -1050,6 +1057,8 @@ function SalesOrderModule({ customers = [], items = [] }) {
         taxExclusiveEnabled={taxExclusiveEnabled}
         discountAmount={discountAmount}
         onDiscountChange={handleUpdateDiscountAmount}
+        allowRateEdit={allowRateEdit}
+        allowDiscount={allowDiscount}
         calculateSubtotal={calculateSubtotal}
         calculateDiscount={calculateDiscount}
         calculateTax={calculateTax}

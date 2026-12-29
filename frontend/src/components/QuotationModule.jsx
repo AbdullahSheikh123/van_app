@@ -100,6 +100,9 @@ function QuotationModule({ customers = [], items = [] }) {
   const [confirmationDialog, setConfirmationDialog] = useState({ isOpen: false, title: '', message: '', onConfirm: null, onCancel: null });
   const [taxInfo, setTaxInfo] = useState({ rate: 15, included_in_print_rate: false });
   const [taxExclusiveEnabled, setTaxExclusiveEnabled] = useState(false);
+  // Van App Settings > Pricing
+  const [allowRateEdit, setAllowRateEdit] = useState(false);
+  const [allowDiscount, setAllowDiscount] = useState(false);
 
   const getPriceValue = (v) => (Number.isFinite(parseFloat(v)) && parseFloat(v) >= 0 ? parseFloat(v) : 0);
   const getQuantityValue = (v) => (Number.isFinite(parseFloat(v)) && parseFloat(v) > 0 ? parseFloat(v) : 1);
@@ -185,6 +188,8 @@ function QuotationModule({ customers = [], items = [] }) {
     }).catch(() => {});
     getPwaSettings().then((settings) => {
       setTaxExclusiveEnabled(!!settings?.enable_tax_exclusive_rate);
+      setAllowRateEdit(!!settings?.allow_rate_edit_quotation);
+      setAllowDiscount(!!settings?.allow_discount);
     }).catch(() => {});
   }, []);
 
@@ -938,7 +943,9 @@ function QuotationModule({ customers = [], items = [] }) {
       setErrorDialog({
         isOpen: true,
         title: 'Validation Error',
-        message: `Please enter a valid price for: ${itemNames}`
+        message: allowRateEdit
+          ? `Please enter a valid price for: ${itemNames}`
+          : `No price found in ERP for: ${itemNames}. Ask the office to add an Item Price, then add the item again.`
       });
       return;
     }
@@ -1495,6 +1502,8 @@ function QuotationModule({ customers = [], items = [] }) {
         taxExclusiveEnabled={taxExclusiveEnabled}
         discountAmount={discountAmount}
         onDiscountChange={handleUpdateDiscountAmount}
+        allowRateEdit={allowRateEdit}
+        allowDiscount={allowDiscount}
         calculateSubtotal={calculateSubtotal}
         calculateDiscount={calculateDiscount}
         calculateTax={calculateTax}

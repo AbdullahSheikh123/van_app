@@ -2568,13 +2568,8 @@ def create_quotation():
             "name"
         )
         
-        if not tax_template:
-            return {
-                "status": "error",
-                "message": f"No default Sales Taxes and Charges Template for '{company}'"
-            }
-        
-        tpl = frappe.get_doc("Sales Taxes and Charges Template", tax_template)
+        # Without a default template the document is saved without tax
+        tax_lines = frappe.get_doc("Sales Taxes and Charges Template", tax_template).taxes if tax_template else []
         tax_rows = [{
             "charge_type": t.charge_type,
             "account_head": t.account_head,
@@ -2582,7 +2577,7 @@ def create_quotation():
             "rate": t.rate,
             "cost_center": cost_center,
             "included_in_print_rate": t.included_in_print_rate
-        } for t in tpl.taxes]
+        } for t in tax_lines]
 
         doc = frappe.new_doc("Quotation")
         doc.quotation_to = quotation_to
@@ -2787,13 +2782,8 @@ def create_sales_order():
             "name"
         )
         
-        if not tax_template:
-            return {
-                "status": "error",
-                "message": f"No default Sales Taxes and Charges Template for '{company}'"
-            }
-        
-        tpl = frappe.get_doc("Sales Taxes and Charges Template", tax_template)
+        # Without a default template the document is saved without tax
+        tax_lines = frappe.get_doc("Sales Taxes and Charges Template", tax_template).taxes if tax_template else []
         tax_rows = [{
             "charge_type": t.charge_type,
             "account_head": t.account_head,
@@ -2801,7 +2791,7 @@ def create_sales_order():
             "rate": t.rate,
             "cost_center": cost_center,
             "included_in_print_rate": t.included_in_print_rate
-        } for t in tpl.taxes]
+        } for t in tax_lines]
 
         doc = frappe.new_doc("Sales Order")
         doc.customer = customer
@@ -3367,13 +3357,8 @@ def create_sales_invoice():
             "name"
         )
 
-        if not tax_template:
-            return {
-                "status": "error",
-                "message": f"No default Sales Taxes and Charges Template for '{company}'"
-            }
-
-        tpl = frappe.get_doc("Sales Taxes and Charges Template", tax_template)
+        # Without a default template the document is saved without tax
+        tax_lines = frappe.get_doc("Sales Taxes and Charges Template", tax_template).taxes if tax_template else []
 
         tax_rows = [{
             "charge_type": t.charge_type,
@@ -3382,7 +3367,7 @@ def create_sales_invoice():
             "rate": t.rate,
             "cost_center": cost_center,
             "included_in_print_rate": t.included_in_print_rate
-        } for t in tpl.taxes]
+        } for t in tax_lines]
 
         # --------------------------------------------------
         # CREATE INVOICE (CREATE ONLY ✅)
@@ -3475,6 +3460,8 @@ def create_sales_invoice():
                     )
                 }
             raise
+
+        _save_empties(doc, data.get("empties"))
 
         frappe.db.commit()
 
@@ -3598,6 +3585,7 @@ def get_invoice_details():
 
                 "company": doc.company,
                 "custom_mode_of_payment": custom_mode_of_payment,  # ✅ now works
+                "empties": _get_empties(doc.name),
 
                 "posting_date": str(doc.posting_date),
                 "due_date": str(doc.due_date),
@@ -3859,6 +3847,8 @@ def update_sales_invoice():
             "posting_date": today_date,
             "posting_time": current_time
         }, update_modified=False)
+
+        _save_empties(doc, data.get("empties"))
         
         frappe.db.commit()
         
@@ -6264,6 +6254,23 @@ def get_tax_template_info():
         return {"status": "error", "message": str(e)}
 
 
+def _get_editing_settings():
+    """What users may change on the sales screens (Van App Settings > Pricing), as 0 or 1."""
+    fields = (
+        "allow_discount",
+        "allow_rate_edit_sales_invoice",
+        "allow_rate_edit_sales_order",
+        "allow_rate_edit_quotation",
+    )
+    if not frappe.db.exists("DocType", "Van App Settings"):
+        return dict.fromkeys(fields, 0)
+    meta = frappe.get_meta("Van App Settings")
+    return {
+        field: cint(frappe.db.get_single_value("Van App Settings", field)) if meta.has_field(field) else 0
+        for field in fields
+    }
+
+
 def _get_returnable_items():
     """
     Full item -> empty item pairs from Van App Settings. Empty when Returnable Items is
@@ -6280,6 +6287,105 @@ def _get_returnable_items():
         order_by="idx asc",
     )
     return {row.full_item: row.empty_item for row in rows}
+
+
+def _get_empties_entries(invoice_name, docstatus):
+    """Names of the Stock Entries that hold the empties collected with a Sales Invoice."""
+    if not frappe.get_meta("Stock Entry").has_field("custom_van_sales_invoice"):
+        return []
+    return frappe.get_all(
+        "Stock Entry",
+        filters={"custom_van_sales_invoice": invoice_name, "docstatus": docstatus},
+        pluck="name",
+    )
+
+
+def _get_empties(invoice_name):
+    """Empties collected with a Sales Invoice, for display."""
+    entries = _get_empties_entries(invoice_name, ["<", 2])
+    if not entries:
+        return []
+    return frappe.get_all(
+        "Stock Entry Detail",
+        filters={"parent": ["in", entries], "parenttype": "Stock Entry"},
+        fields=["item_code", "item_name", "qty", "uom"],
+        order_by="idx asc",
+    )
+
+
+def _save_empties(invoice, empties):
+    """
+    Store the empties collected with a draft Sales Invoice as one draft Stock Entry: a
+    Material Receipt of zero value into the invoice's warehouse. The hooks below submit,
+    cancel or delete it together with the invoice.
+
+    empties: [{"item_code", "qty"}]. None (not sent) leaves what is stored unchanged.
+    """
+    allowed = set(_get_returnable_items().values())
+    if empties is None or not allowed:
+        return
+
+    quantities = {}
+    for row in empties:
+        qty = flt(row.get("qty"))
+        if qty <= 0:
+            continue
+        if row.get("item_code") not in allowed:
+            frappe.throw(_("Item {0} is not an Empty Item in Van App Settings").format(row.get("item_code")))
+        quantities[row["item_code"]] = quantities.get(row["item_code"], 0) + qty
+
+    existing = _get_empties_entries(invoice.name, 0)
+    if not quantities:
+        delete_draft_empties(invoice)
+        return
+
+    warehouse = invoice.set_warehouse or invoice.items[0].warehouse
+    entry = frappe.get_doc("Stock Entry", existing[0]) if existing else frappe.new_doc("Stock Entry")
+    entry.update({
+        "stock_entry_type": "Material Receipt",
+        "purpose": "Material Receipt",
+        "company": invoice.company,
+        "to_warehouse": warehouse,
+        "custom_van_customer": invoice.customer,
+        "custom_van_sales_invoice": invoice.name,
+    })
+    entry.set("items", [])
+    for item_code, qty in quantities.items():
+        stock_uom = frappe.db.get_value("Item", item_code, "stock_uom")
+        entry.append("items", {
+            "item_code": item_code,
+            "qty": qty,
+            "uom": stock_uom,
+            "stock_uom": stock_uom,
+            "conversion_factor": 1,
+            "t_warehouse": warehouse,
+            "cost_center": invoice.cost_center,
+            "basic_rate": 0,
+            "allow_zero_valuation_rate": 1,
+        })
+    entry.save(ignore_permissions=True)
+
+
+def submit_empties(doc, method=None):
+    """Sales Invoice on_submit: receive the collected empties into stock."""
+    for name in _get_empties_entries(doc.name, 0):
+        entry = frappe.get_doc("Stock Entry", name)
+        entry.flags.ignore_permissions = True
+        entry.submit()
+
+
+def cancel_empties(doc, method=None):
+    """Sales Invoice on_cancel: take the collected empties out of stock again."""
+    for name in _get_empties_entries(doc.name, 1):
+        entry = frappe.get_doc("Stock Entry", name)
+        entry.flags.ignore_permissions = True
+        entry.cancel()
+
+
+def delete_draft_empties(doc, method=None):
+    """Sales Invoice on_trash / on_discard: its draft Stock Entry would block or outlive it."""
+    for name in _get_empties_entries(doc.name, 0):
+        frappe.delete_doc("Stock Entry", name, ignore_permissions=True, force=True)
 
 
 @frappe.whitelist(allow_guest=False, methods=["GET"])
@@ -6310,7 +6416,13 @@ def get_pwa_settings():
                 "default_customer": default_customer,
                 "default_customer_type": _get_default_customer_type(),
                 "customer_types": _get_customer_types(),
-                "returnable_items": _get_returnable_items(),
+                **_get_editing_settings(),
+                "returnable_items": {
+                    full_item: frappe.db.get_value(
+                        "Item", empty_item, ["item_code", "item_name", "stock_uom"], as_dict=True
+                    )
+                    for full_item, empty_item in _get_returnable_items().items()
+                },
                 **print_formats,
             }
         }

@@ -57,8 +57,12 @@ export function TransactionFormLayout({
   taxLabel = 'Tax:',
   taxInfo = { rate: 15, included_in_print_rate: false },
   taxExclusiveEnabled = false,
+  allowRateEdit = false,
+  allowDiscount = false,
 }) {
   const getPrice = (v) => (typeof getPriceValue === 'function' ? getPriceValue(v) : parseFloat(v) || 0);
+  // A discount already on the document stays visible, but can only be changed when allowed
+  const discount = parseFloat(discountAmount) || 0;
   const getQty = (v) => (typeof getQuantityValue === 'function' ? getQuantityValue(v) : parseFloat(v) || 1);
 
   return (
@@ -113,7 +117,9 @@ export function TransactionFormLayout({
                         <td>{item.name}</td>
                         {taxExclusiveEnabled && (
                           <td>
-                            {item.tax_exclusive ? (
+                            {item.tax_exclusive && !allowRateEdit ? (
+                              getPrice(item.tax_exclusive_rate).toFixed(2)
+                            ) : item.tax_exclusive ? (
                               <input
                                 type="text"
                                 inputMode="decimal"
@@ -132,6 +138,8 @@ export function TransactionFormLayout({
                         <td>
                           {taxExclusiveEnabled && item.tax_exclusive ? (
                             <span style={{ display: 'block', width: '100px', padding: '6px 8px' }}>{parseFloat(item.price).toFixed(2)}</span>
+                          ) : !allowRateEdit ? (
+                            priceVal.toFixed(2)
                           ) : (
                             <input
                               type="text"
@@ -157,6 +165,7 @@ export function TransactionFormLayout({
                           />
                         </td>
                         <td>
+                          {!allowRateEdit ? (item.uom || item.stock_uom || '-') : (
                           <select
                             className="form-select"
                             value={item.uom || item.stock_uom || (getAvailableUOMs(item)[0] || '')}
@@ -167,6 +176,7 @@ export function TransactionFormLayout({
                               <option key={uom} value={uom}>{uom}</option>
                             ))}
                           </select>
+                          )}
                         </td>
                         <td className="font-bold">
                           <SARSymbol size={16} /> {itemTotal.toFixed(2)}
@@ -191,12 +201,14 @@ export function TransactionFormLayout({
                       <SARSymbol size={16} /> {((typeof calculateSubtotal === 'function' ? calculateSubtotal() : 0)).toFixed(2)}
                     </td>
                   </tr>
+                  {(allowDiscount || discount > 0) && (
                   <tr>
                     <td colSpan={taxExclusiveEnabled ? 6 : 5} className="text-right font-bold">Discount:</td>
                     <td colSpan="2" style={{ padding: '8px' }}>
                       <div style={{ display: 'flex', alignItems: 'center', gap: '4px' }}>
                         <span style={{ color: 'var(--gray-600)' }}>-</span>
                         <SARSymbol size={16} />
+                        {!allowDiscount ? discount.toFixed(2) : (
                         <input
                           type="text"
                           inputMode="decimal"
@@ -206,9 +218,11 @@ export function TransactionFormLayout({
                           placeholder="0.00"
                           style={{ width: '100px', fontWeight: 'bold', padding: '4px 8px' }}
                         />
+                        )}
                       </div>
                     </td>
                   </tr>
+                  )}
                   <tr>
                     <td colSpan={taxExclusiveEnabled ? 6 : 5} className="text-right font-bold">{taxLabel}</td>
                     <td colSpan="2" className="font-bold">

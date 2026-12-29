@@ -26,6 +26,16 @@ website_route_rules = [
 # Add Service-Worker-Allowed header so the SW can cover scope /pwa
 after_request = ["van_app.utils.after_request"]
 
+# Empties collected with an invoice follow that invoice (Van App Settings > Returnable Items)
+doc_events = {
+    "Sales Invoice": {
+        "on_submit": "van_app.pwa.submit_empties",
+        "on_cancel": "van_app.pwa.cancel_empties",
+        "on_trash": "van_app.pwa.delete_draft_empties",
+        "on_discard": "van_app.pwa.delete_draft_empties",
+    }
+}
+
 # Apps
 # ------------------
 

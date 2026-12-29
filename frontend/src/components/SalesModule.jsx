@@ -40,6 +40,8 @@ function SalesModule({ customers, items, sales, onAddSale, onAddCustomer, loadin
   const [submittingQuickCustomer, setSubmittingQuickCustomer] = useState(false);
   const [paymentMethods, setPaymentMethods] = useState([]);
   const [selectedPaymentMethod, setSelectedPaymentMethod] = useState('');
+  // Changes the user made to the automatic empties: item code -> typed quantity, or null if removed
+  const [emptyChanges, setEmptyChanges] = useState({});
   const [taxInfo, setTaxInfo] = useState({ rate: 15, included_in_print_rate: false });
   const [taxExclusiveEnabled, setTaxExclusiveEnabled] = useState(false);
   const [pwaSettings, setPwaSettings] = useState({});
@@ -55,27 +57,6 @@ function SalesModule({ customers, items, sales, onAddSale, onAddCustomer, loadin
   const sanitizeDecimalInput = (value = '') => value.replace(/[^0-9.]/g, '');
   const sanitizeIntegerInput = (value = '') => value.replace(/[^0-9]/g, '');
   
-  // Get available UOMs for an item: stock_uom + UOMs with conversion_factor set
-  // Only shows UOMs that have conversion rates set in item master (no hardcoded UOMs)
-  const getAvailableUOMs = (item) => {
-    const stockUOM = item.stock_uom; // Only use if exists, no fallback
-    const uomConversions = item.uom_conversions || [];
-    const availableUOMs = [];
-    
-    // Include stock UOM if it exists
-    if (stockUOM) {
-      availableUOMs.push(stockUOM);
-    }
-    
-    // Add UOMs from conversions that have conversion_factor set
-    uomConversions.forEach(conv => {
-      if (conv.uom && conv.conversion_factor && !availableUOMs.includes(conv.uom)) {
-        availableUOMs.push(conv.uom);
-      }
-    });
-    
-    return availableUOMs;
-  };
   
   const cleanErrorMessage = (error) => {
     const stripHtml = (s) => (typeof s === 'string' ? s.replace(/<[^>]*>/g, '').replace(/\s+/g, ' ').trim() : '');
@@ -148,6 +129,27 @@ function SalesModule({ customers, items, sales, onAddSale, onAddCustomer, loadin
     }
 
     return 'An error occurred. Please try again.';
+  };
+  // Get available UOMs for an item: stock_uom + UOMs with conversion_factor set
+  // Only shows UOMs that have conversion rates set in item master (no hardcoded UOMs)
+  const getAvailableUOMs = (item) => {
+    const stockUOM = item.stock_uom; // Only use if exists, no fallback
+    const uomConversions = item.uom_conversions || [];
+    const availableUOMs = [];
+    
+    // Include stock UOM if it exists
+    if (stockUOM) {
+      availableUOMs.push(stockUOM);
+    }
+    
+    // Add UOMs from conversions that have conversion_factor set
+    uomConversions.forEach(conv => {
+      if (conv.uom && conv.conversion_factor && !availableUOMs.includes(conv.uom)) {
+        availableUOMs.push(conv.uom);
+      }
+    });
+    
+    return availableUOMs;
   };
   const getPriceValue = (value) => {
     const num = parseFloat(value);
@@ -653,6 +655,46 @@ function SalesModule({ customers, items, sales, onAddSale, onAddCustomer, loadin
 
   const handleRemoveItem = (code) => {
     setInvoiceItems(invoiceItems.filter(item => item.code !== code));
+    // Adding the item again later starts with its automatic empties
+    if (returnableItems[code]) handleResetEmpty(returnableItems[code].item_code);
+  };
+
+  // Van App Settings > Pricing
+  const allowRateEdit = !!pwaSettings.allow_rate_edit_sales_invoice;
+  // A discount already on the invoice stays visible, but can only be changed when allowed
+  const showDiscount = !!pwaSettings.allow_discount || getDiscountValue(discountAmount) > 0;
+
+  // Empties: one row per empty item, as many as the filled ones on the invoice unless changed
+  const returnableItems = pwaSettings.returnable_items || {};
+  const automaticEmpties = {};
+  invoiceItems.forEach(item => {
+    const empty = returnableItems[item.code];
+    if (!empty) return;
+    const conversion = (item.uom_conversions || []).find(c => c.uom === item.uom);
+    const factor = item.uom && item.uom !== item.stock_uom ? (conversion?.conversion_factor || 1) : 1;
+    const previous = automaticEmpties[empty.item_code]?.quantity || 0;
+    automaticEmpties[empty.item_code] = {
+      code: empty.item_code,
+      name: empty.item_name,
+      uom: empty.stock_uom,
+      quantity: previous + getQuantityValue(item.quantity) * factor,
+    };
+  });
+  const emptyRows = Object.values(automaticEmpties)
+    .filter(empty => emptyChanges[empty.code] !== null)
+    .map(empty => ({ ...empty, quantity: emptyChanges[empty.code] ?? String(empty.quantity) }));
+  const removedEmpties = Object.values(automaticEmpties).filter(empty => emptyChanges[empty.code] === null);
+
+  const handleChangeEmpty = (code, quantity) => {
+    setEmptyChanges(prev => ({ ...prev, [code]: quantity === null ? null : sanitizeIntegerInput(quantity) }));
+  };
+
+  const handleResetEmpty = (code) => {
+    setEmptyChanges(prev => {
+      const next = { ...prev };
+      delete next[code];
+      return next;
+    });
   };
 
   const handleQuickCustomerChange = (e) => {
@@ -861,6 +903,15 @@ function SalesModule({ customers, items, sales, onAddSale, onAddCustomer, loadin
       }
 
       setInvoiceItems(itemsForForm);
+      // Keep the saved empties; an empty item that was not saved had been removed
+      const savedEmpties = {};
+      itemsForForm.forEach(item => {
+        const empty = returnableItems[item.code];
+        if (!empty) return;
+        const saved = (details.empties || []).find(row => row.item_code === empty.item_code);
+        savedEmpties[empty.item_code] = saved ? String(saved.qty) : null;
+      });
+      setEmptyChanges(savedEmpties);
       setDiscountAmount((details.discount ?? details.discount_amount ?? 0).toString());
       
       // Load payment method from custom_mode_of_payment
@@ -1038,7 +1089,9 @@ function SalesModule({ customers, items, sales, onAddSale, onAddCustomer, loadin
 
     if (itemsWithInvalidPrice.length > 0) {
       const itemNames = itemsWithInvalidPrice.map(item => item.name || item.code || 'Unknown Item').join(', ');
-      const errorMessage = `Please enter a valid price for all items. Missing or invalid price for: ${itemNames}`;
+      const errorMessage = allowRateEdit
+        ? `Please enter a valid price for: ${itemNames}`
+        : `No price found in ERP for: ${itemNames}. Ask the office to add an Item Price, then add the item again.`;
       
       // Show error dialog
       setErrorDialog({
@@ -1088,6 +1141,10 @@ function SalesModule({ customers, items, sales, onAddSale, onAddCustomer, loadin
       total: grandTotal
     };
 
+    if (Object.keys(returnableItems).length > 0) {
+      invoiceData.empties = emptyRows.map(empty => ({ item_code: empty.code, qty: parseFloat(empty.quantity) || 0 }));
+    }
+
     // Payment method — stored as custom_mode_of_payment; Payment Entry created at submit
     if (selectedPaymentMethod) {
       invoiceData.mode_of_payment = selectedPaymentMethod;
@@ -1102,7 +1159,8 @@ function SalesModule({ customers, items, sales, onAddSale, onAddCustomer, loadin
         const minimalUpdate = {
           invoice_name: editingInvoice,
           discount_amount: invoiceData.discount_amount,
-          items: formattedItems
+          items: formattedItems,
+          empties: invoiceData.empties
         };
         // Always send it: '' changes a Cash or Bank draft to Credit
         minimalUpdate.mode_of_payment = selectedPaymentMethod;
@@ -1156,6 +1214,7 @@ function SalesModule({ customers, items, sales, onAddSale, onAddCustomer, loadin
       // Reset form inputs but stay on detail view
         setSelectedCustomer('');
         setInvoiceItems([]);
+        setEmptyChanges({});
         setDiscountAmount('0');
         resetPaymentMethod();
         setEditingInvoice(null);
@@ -1188,6 +1247,7 @@ function SalesModule({ customers, items, sales, onAddSale, onAddCustomer, loadin
         });
         setSelectedCustomer('');
         setInvoiceItems([]);
+        setEmptyChanges({});
         setDiscountAmount('0');
         setView('detail');
       } else {
@@ -1246,6 +1306,7 @@ function SalesModule({ customers, items, sales, onAddSale, onAddCustomer, loadin
           <button className="btn btn-secondary" onClick={() => {
             setView('list');
             setInvoiceItems([]);
+            setEmptyChanges({});
             setSelectedCustomer('');
             setDiscountAmount('0');
             setEditingInvoice(null); // otherwise the next new sale would overwrite this invoice
@@ -1663,7 +1724,7 @@ function SalesModule({ customers, items, sales, onAddSale, onAddCustomer, loadin
                               <td>{item.name}</td>
                               {taxExclusiveEnabled && (
                                 <td>
-                                  {item.tax_exclusive ? (
+                                  {item.tax_exclusive && allowRateEdit ? (
                                     <input
                                       type="text"
                                       inputMode="decimal"
@@ -1674,15 +1735,15 @@ function SalesModule({ customers, items, sales, onAddSale, onAddCustomer, loadin
                                       placeholder="0.00"
                                       style={{ width: '100px' }}
                                     />
+                                  ) : item.tax_exclusive ? (
+                                    <span>{getPriceValue(item.tax_exclusive_rate).toFixed(2)}</span>
                                   ) : (
                                     <span style={{ color: '#bbb', textAlign: 'center', display: 'block' }}>—</span>
                                   )}
                                 </td>
                               )}
                               <td>
-                                {taxExclusiveEnabled && item.tax_exclusive ? (
-                                  <span style={{ display: 'block', width: '100px', padding: '6px 8px' }}>{parseFloat(item.price).toFixed(2)}</span>
-                                ) : (
+                                {allowRateEdit && !(taxExclusiveEnabled && item.tax_exclusive) ? (
                                   <input
                                     type="text"
                                     inputMode="decimal"
@@ -1694,7 +1755,7 @@ function SalesModule({ customers, items, sales, onAddSale, onAddCustomer, loadin
                                     style={{ width: '100px' }}
                                     required
                                   />
-                                )}
+                                ) : priceValue.toFixed(2)}
                               </td>
                               <td>
                                 <input
@@ -1708,16 +1769,18 @@ function SalesModule({ customers, items, sales, onAddSale, onAddCustomer, loadin
                                 />
                               </td>
                               <td>
-                                <select
-                                  className="form-select"
-                                  value={item.uom || item.stock_uom || (getAvailableUOMs(item)[0] || '')}
-                                  onChange={(e) => handleUpdateUOM(item.code, e.target.value)}
-                                  style={{ width: '100px', padding: '6px 8px' }}
-                                >
-                                  {getAvailableUOMs(item).map(uom => (
-                                    <option key={uom} value={uom}>{uom}</option>
-                                  ))}
-                                </select>
+                                {allowRateEdit ? (
+                                  <select
+                                    className="form-select"
+                                    value={item.uom || item.stock_uom || (getAvailableUOMs(item)[0] || '')}
+                                    onChange={(e) => handleUpdateUOM(item.code, e.target.value)}
+                                    style={{ width: '100px', padding: '6px 8px' }}
+                                  >
+                                    {getAvailableUOMs(item).map(uom => (
+                                      <option key={uom} value={uom}>{uom}</option>
+                                    ))}
+                                  </select>
+                                ) : (item.uom || item.stock_uom || '-')}
                               </td>
                               <td className="font-bold"><SARSymbol size={16} /> {itemTotal.toFixed(2)}</td>
                               <td>
@@ -1732,18 +1795,68 @@ function SalesModule({ customers, items, sales, onAddSale, onAddCustomer, loadin
                             </tr>
                           );
                         })}
+                        {emptyRows.map(empty => (
+                          <tr key={`empty-${empty.code}`} style={{ background: 'var(--gray-50)' }}>
+                            <td className="font-semibold">{empty.code}</td>
+                            <td>
+                              {empty.name}
+                              <div className="text-xs text-gray-600">Empties collected, no charge</div>
+                            </td>
+                            {taxExclusiveEnabled && <td>—</td>}
+                            <td>—</td>
+                            <td>
+                              <input
+                                type="text"
+                                inputMode="numeric"
+                                className="form-input"
+                                value={empty.quantity}
+                                onChange={(e) => handleChangeEmpty(empty.code, e.target.value)}
+                                placeholder="0"
+                                aria-label={`Quantity of ${empty.name} collected`}
+                                style={{ width: '80px' }}
+                              />
+                            </td>
+                            <td>{empty.uom}</td>
+                            <td>—</td>
+                            <td>
+                              <button
+                                type="button"
+                                onClick={() => handleChangeEmpty(empty.code, null)}
+                                className="btn btn-danger btn-sm"
+                                title="No empties collected"
+                              >
+                                <Trash2 size={16} />
+                              </button>
+                            </td>
+                          </tr>
+                        ))}
+                        {removedEmpties.map(empty => (
+                          <tr key={`removed-${empty.code}`}>
+                            <td colSpan={taxExclusiveEnabled ? 8 : 7}>
+                              <button
+                                type="button"
+                                onClick={() => handleResetEmpty(empty.code)}
+                                className="btn btn-secondary btn-sm"
+                              >
+                                <Plus size={16} /> Add {empty.name}
+                              </button>
+                            </td>
+                          </tr>
+                        ))}
                       </tbody>
                       <tfoot>
                         <tr>
                           <td colSpan={taxExclusiveEnabled ? 6 : 5} className="text-right font-bold">Subtotal:</td>
                           <td colSpan="2" className="font-bold"><SARSymbol size={16} /> {calculateSubtotal().toFixed(2)}</td>
                         </tr>
+                        {showDiscount && (
                         <tr>
                           <td colSpan={taxExclusiveEnabled ? 6 : 5} className="text-right font-bold">Discount:</td>
                           <td colSpan="2" style={{ padding: '8px' }}>
                             <div style={{ display: 'flex', alignItems: 'center', gap: '4px', justifyContent: 'flex-start' }}>
                               <span style={{ color: 'var(--gray-600)' }}>-</span>
                               <SARSymbol size={16} />
+                              {!pwaSettings.allow_discount ? getDiscountValue(discountAmount).toFixed(2) : (
                               <input
                                 type="text"
                                 inputMode="decimal"
@@ -1758,9 +1871,11 @@ function SalesModule({ customers, items, sales, onAddSale, onAddCustomer, loadin
                                   padding: '4px 8px'
                                 }}
                               />
+                              )}
                             </div>
                           </td>
                         </tr>
+                        )}
                         <tr>
                           <td colSpan={taxExclusiveEnabled ? 6 : 5} className="text-right font-bold">Tax ({taxInfo.rate}%):</td>
                           <td colSpan="2" className="font-bold"><SARSymbol size={16} /> {calculateTax().toFixed(2)}</td>
@@ -1992,6 +2107,17 @@ function SalesModule({ customers, items, sales, onAddSale, onAddCustomer, loadin
                 </table>
               </div>
             </div>
+
+            {invoice.empties?.length > 0 && (
+              <div className="mb-6">
+                <h3 className="mb-2" style={{ fontSize: '1rem', color: 'var(--gray-700)' }}>Empties Collected</h3>
+                <div style={{ background: 'var(--gray-50)', padding: '16px', borderRadius: 'var(--radius)' }}>
+                  {invoice.empties.map(empty => (
+                    <div key={empty.item_code} className="font-semibold">{empty.item_name}: {empty.qty} {empty.uom}</div>
+                  ))}
+                </div>
+              </div>
+            )}
 
             {/* Action Buttons */}
             <div className="flex gap-3 mt-6">

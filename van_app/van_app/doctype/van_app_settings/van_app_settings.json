@@ -14,6 +14,12 @@
   "default_payment_method",
   "column_break_payment",
   "auto_submit_payment_entry",
+  "section_break_pricing",
+  "allow_discount",
+  "column_break_pricing",
+  "allow_rate_edit_sales_invoice",
+  "allow_rate_edit_sales_order",
+  "allow_rate_edit_quotation",
   "section_break_returnable",
   "enable_returnable_items",
   "returnable_items",
@@ -82,6 +88,41 @@
    "label": "Auto Submit Payment Entry"
   },
   {
+   "fieldname": "section_break_pricing",
+   "fieldtype": "Section Break",
+   "label": "Pricing"
+  },
+  {
+   "default": "0",
+   "description": "Show the Discount box on invoices, sales orders and quotations in the app.",
+   "fieldname": "allow_discount",
+   "fieldtype": "Check",
+   "label": "Allow Discount"
+  },
+  {
+   "fieldname": "column_break_pricing",
+   "fieldtype": "Column Break"
+  },
+  {
+   "default": "0",
+   "description": "When off, only the quantity can be changed. Rate and UOM come from ERPNext.",
+   "fieldname": "allow_rate_edit_sales_invoice",
+   "fieldtype": "Check",
+   "label": "Allow Rate and UOM Edit in Sales Invoice"
+  },
+  {
+   "default": "0",
+   "fieldname": "allow_rate_edit_sales_order",
+   "fieldtype": "Check",
+   "label": "Allow Rate and UOM Edit in Sales Order"
+  },
+  {
+   "default": "1",
+   "fieldname": "allow_rate_edit_quotation",
+   "fieldtype": "Check",
+   "label": "Allow Rate and UOM Edit in Quotation"
+  },
+  {
    "fieldname": "section_break_returnable",
    "fieldtype": "Section Break",
    "label": "Returnable Items"
@@ -140,7 +181,7 @@
  ],
  "issingle": 1,
  "links": [],
- "modified": "2026-12-30 18:00:00.000000",
+ "modified": "2026-12-30 21:00:00.000000",
  "modified_by": "Administrator",
  "module": "Van App",
  "name": "Van App Settings",
