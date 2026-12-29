@@ -228,6 +228,12 @@ function SalesModule({ customers, items, sales, onAddSale, onAddCustomer, loadin
     }).catch(() => {});
   }, []);
 
+  // A new invoice starts on the default payment method, or Credit if there is none
+  const resetPaymentMethod = () => {
+    const defaultMop = pwaSettings.default_payment_method;
+    setSelectedPaymentMethod(paymentMethods.includes(defaultMop) ? defaultMop : '');
+  };
+
   // Pre-select default customer from PWA Settings once customers are loaded
   useEffect(() => {
     if (defaultCustomerApplied.current) return;
@@ -1098,10 +1104,8 @@ function SalesModule({ customers, items, sales, onAddSale, onAddCustomer, loadin
           discount_amount: invoiceData.discount_amount,
           items: formattedItems
         };
-        // Update payment method
-        if (selectedPaymentMethod) {
-          minimalUpdate.mode_of_payment = selectedPaymentMethod;
-        }
+        // Always send it: '' changes a Cash or Bank draft to Credit
+        minimalUpdate.mode_of_payment = selectedPaymentMethod;
         result = await updateSalesInvoice(minimalUpdate);
         invoiceName = editingInvoice;
       } else {
@@ -1153,7 +1157,7 @@ function SalesModule({ customers, items, sales, onAddSale, onAddCustomer, loadin
         setSelectedCustomer('');
         setInvoiceItems([]);
         setDiscountAmount('0');
-        setSelectedPaymentMethod('');
+        resetPaymentMethod();
         setEditingInvoice(null);
         setView('detail');
     } catch (error) {
@@ -1244,6 +1248,8 @@ function SalesModule({ customers, items, sales, onAddSale, onAddCustomer, loadin
             setInvoiceItems([]);
             setSelectedCustomer('');
             setDiscountAmount('0');
+            setEditingInvoice(null); // otherwise the next new sale would overwrite this invoice
+            resetPaymentMethod();
           }}>
             Back to List
           </button>

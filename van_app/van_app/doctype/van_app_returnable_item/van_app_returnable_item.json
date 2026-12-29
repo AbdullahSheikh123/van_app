@@ -1,0 +1,44 @@
+{
+ "actions": [],
+ "creation": "2026-12-30 00:00:00.000000",
+ "doctype": "DocType",
+ "editable_grid": 1,
+ "engine": "InnoDB",
+ "field_order": [
+  "full_item",
+  "empty_item"
+ ],
+ "fields": [
+  {
+   "description": "Item sold to the customer",
+   "fieldname": "full_item",
+   "fieldtype": "Link",
+   "in_list_view": 1,
+   "label": "Full Item",
+   "link_filters": "[[\"Item\",\"is_stock_item\",\"=\",1]]",
+   "options": "Item",
+   "reqd": 1
+  },
+  {
+   "description": "Item the customer gives back",
+   "fieldname": "empty_item",
+   "fieldtype": "Link",
+   "in_list_view": 1,
+   "label": "Empty Item",
+   "link_filters": "[[\"Item\",\"is_stock_item\",\"=\",1]]",
+   "options": "Item",
+   "reqd": 1
+  }
+ ],
+ "istable": 1,
+ "links": [],
+ "modified": "2026-12-30 00:00:00.000000",
+ "modified_by": "Administrator",
+ "module": "Van App",
+ "name": "Van App Returnable Item",
+ "owner": "Administrator",
+ "permissions": [],
+ "sort_field": "modified",
+ "sort_order": "DESC",
+ "states": []
+}

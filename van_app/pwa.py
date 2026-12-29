@@ -1477,6 +1477,46 @@ def get_default_warehouse(company):
     return warehouse
 
 
+def _apply_due_date(doc):
+    """
+    Set the due date of a draft Sales Invoice dated today from the ERPNext payment terms
+    (Customer, then Customer Group, then Company). Without any terms it is due tomorrow.
+    Invoices with a payment method are paid at submit, so they never get payment terms.
+    """
+    from erpnext.accounts.party import get_due_date, get_payment_terms_template
+
+    posting_date = getdate(today())
+    template = None
+    if not doc.get("custom_mode_of_payment"):
+        template = get_payment_terms_template(doc.customer, "Customer", doc.company)
+    if template:
+        doc.due_date = getdate(
+            get_due_date(posting_date, "Customer", doc.customer, doc.company, template_name=template)
+        )
+    else:
+        doc.due_date = add_days(posting_date, 1)
+    doc.payment_terms_template = template or ""
+    # ERPNext rebuilds the schedule from the template, or from due_date, when it saves
+    doc.set("payment_schedule", [])
+
+
+def _get_sales_receivable_accounts():
+    """
+    Accounts that customers' invoices are posted to: Company defaults and the accounts set on
+    Customer / Customer Group. Payments to any other account (for example a security deposit
+    liability account) are not payments of sales.
+    """
+    accounts = set(frappe.get_all("Company", pluck="default_receivable_account"))
+    accounts.update(frappe.get_all(
+        "Party Account",
+        filters={"parenttype": ["in", ["Customer", "Customer Group"]]},
+        pluck="account",
+    ))
+    accounts.discard(None)
+    accounts.discard("")
+    return accounts
+
+
 def _get_user_cost_center(company):
     """
     Get cost center from current user's User Permission (allow=Cost Center).
@@ -3189,7 +3229,7 @@ def create_sales_invoice():
             }
 
         # --------------------------------------------------
-        # DATES & FLAGS - Always set to today for posting_date, today+1 for due_date
+        # DATES & FLAGS - posting_date is always today; due_date is finalised by _apply_due_date
         # --------------------------------------------------
         posting_date = getdate(today())
         due_date = add_days(getdate(today()), 1)
@@ -3427,20 +3467,13 @@ def create_sales_invoice():
         for tax_row in doc.taxes:
             tax_row.cost_center = cost_center
 
-        # Force set dates: posting_date = today, due_date = today+1 AFTER set_missing_values to override any frontend values
-        tomorrow_date = add_days(getdate(today()), 1)
+        # Force dates AFTER set_missing_values to override any frontend values
         doc.posting_date = getdate(today())
         doc.posting_time = nowtime()
-        doc.due_date = tomorrow_date
+        _apply_due_date(doc)
 
         doc.calculate_taxes_and_totals()
 
-        # Update payment_schedule due_dates to tomorrow_date AFTER calculate_taxes_and_totals
-        # (since calculate_taxes_and_totals might regenerate payment_schedule)
-        if doc.payment_schedule:
-            for payment in doc.payment_schedule:
-                payment.due_date = tomorrow_date
-        
         try:
             doc.insert(ignore_permissions=True)
         except TypeError as e:
@@ -3459,11 +3492,6 @@ def create_sales_invoice():
                 }
             raise
 
-        # Update payment_schedule due_dates in database directly
-        if doc.payment_schedule:
-            for payment in doc.payment_schedule:
-                frappe.db.set_value("Payment Schedule", payment.name, "due_date", tomorrow_date, update_modified=False)
-        
         frappe.db.commit()
 
         return {
@@ -3633,7 +3661,7 @@ def update_sales_invoice():
     Any edit will RESET:
     - Posting Date = today
     - Posting Time = now
-    - Due Date = today
+    - Due Date = from the payment terms, else tomorrow
     """
 
     try:
@@ -3695,6 +3723,9 @@ def update_sales_invoice():
                     or payments_list[0].get("payment_method")
                 )
         new_mop = (new_mop or "").strip() or None
+        mop_sent = any(key in data for key in ("custom_mode_of_payment", "mode_of_payment", "payment_method"))
+        if not new_mop and mop_sent:
+            doc.custom_mode_of_payment = None  # changed to Credit
         if new_mop:
             if not frappe.db.exists("Mode of Payment", new_mop):
                 return {
@@ -3834,20 +3865,14 @@ def update_sales_invoice():
                 payment_row.amount = doc.grand_total
                 payment_row.base_amount = doc.grand_total * flt(doc.conversion_rate)
         
-        # Force set dates: posting_date = today, due_date = today+1 RIGHT BEFORE save to override any frontend values or hooks
+        # Force dates RIGHT BEFORE save to override any frontend values or hooks
         # This must be after calculate_taxes_and_totals() to ensure dates are final
         today_date = getdate(today())
-        tomorrow_date = add_days(today_date, 1)
         current_time = nowtime()
         
         doc.posting_date = today_date
         doc.posting_time = current_time
-        doc.due_date = tomorrow_date
-        
-        # Update payment_schedule due_dates to tomorrow_date
-        if doc.payment_schedule:
-            for payment in doc.payment_schedule:
-                payment.due_date = tomorrow_date
+        _apply_due_date(doc)
         
         doc.save(ignore_permissions=True)
         
@@ -3855,14 +3880,8 @@ def update_sales_invoice():
         # This bypasses any validation or hooks that might override dates during save
         frappe.db.set_value("Sales Invoice", doc.name, {
             "posting_date": today_date,
-            "posting_time": current_time,
-            "due_date": tomorrow_date
+            "posting_time": current_time
         }, update_modified=False)
-        
-        # Update payment_schedule due_dates in database directly
-        if doc.payment_schedule:
-            for payment in doc.payment_schedule:
-                frappe.db.set_value("Payment Schedule", payment.name, "due_date", tomorrow_date, update_modified=False)
         
         frappe.db.commit()
         
@@ -3891,6 +3910,8 @@ def update_sales_invoice():
 def submit_sales_invoice():
 
     def error(msg, code=400):
+        # Frappe commits any POST that returns normally, so undo everything done so far
+        frappe.db.rollback()
         frappe.local.response["http_status_code"] = code
         return {
             "status": "error",
@@ -3923,6 +3944,10 @@ def submit_sales_invoice():
         # invoices containing items from the warehouse-stock override path can be submitted.
         inv.flags.ignore_permissions = True
 
+        # A draft submitted on a later day gets today's posting date, so its due date may be past
+        if not inv.set_posting_time and getdate(inv.due_date) < getdate(today()):
+            _apply_due_date(inv)
+
         # Payment method optional: if missing, treat as Credit (submit only, no Payment Entry)
         payment_mode = (inv.get("custom_mode_of_payment") or "").strip() or None
         if not payment_mode:
@@ -3937,14 +3962,9 @@ def submit_sales_invoice():
                 }
             }
         # -------------------------------------------------
-        # SUBMIT INVOICE (ERPNext STOCK CHECK HERE)
+        # RECEIVABLE ACCOUNT (the invoice's own; it can differ per customer)
         # -------------------------------------------------
-        inv.submit()
-
-        # -------------------------------------------------
-        # RECEIVABLE ACCOUNT
-        # -------------------------------------------------
-        receivable_account = frappe.db.get_value(
+        receivable_account = inv.debit_to or frappe.db.get_value(
             "Company", inv.company, "default_receivable_account"
         )
         if not receivable_account:
@@ -3981,8 +4001,15 @@ def submit_sales_invoice():
             reference_date = None
 
         # -------------------------------------------------
+        # SUBMIT INVOICE (ERPNext STOCK CHECK HERE)
+        # -------------------------------------------------
+        inv.submit()
+
+        # -------------------------------------------------
         # CREATE PAYMENT ENTRY (DRAFT)
         # -------------------------------------------------
+        # ERPNext rejects a payment above the outstanding amount, which uses the rounded total
+        amount_to_pay = flt(inv.rounded_total) or flt(inv.grand_total)
         pe = frappe.get_doc({
             "doctype": "Payment Entry",
             "payment_type": "Receive",
@@ -3997,8 +4024,8 @@ def submit_sales_invoice():
 
             "mode_of_payment": payment_mode,
 
-            "paid_amount": inv.grand_total,
-            "received_amount": inv.grand_total,
+            "paid_amount": amount_to_pay,
+            "received_amount": amount_to_pay,
 
             "reference_no": reference_no,
             "reference_date": reference_date,
@@ -4006,9 +4033,9 @@ def submit_sales_invoice():
             "references": [{
                 "reference_doctype": "Sales Invoice",
                 "reference_name": inv.name,
-                "total_amount": inv.grand_total,
+                "total_amount": amount_to_pay,
                 "outstanding_amount": inv.outstanding_amount,
-                "allocated_amount": inv.grand_total,
+                "allocated_amount": amount_to_pay,
                 "exchange_rate": 1
             }]
         })
@@ -4043,8 +4070,6 @@ def submit_sales_invoice():
     # NEGATIVE STOCK ERROR (CLEAN MESSAGE ONLY)
     # -------------------------------------------------
     except NegativeStockError as e:
-        frappe.db.rollback()
-
         clean_msg = strip_html(str(e))
         clean_msg = clean_msg.replace("to complete this transaction.", "").strip()
 
@@ -4054,16 +4079,16 @@ def submit_sales_invoice():
     # OTHER BUSINESS VALIDATION ERRORS
     # -------------------------------------------------
     except ValidationError as e:
-        frappe.db.rollback()
         return error(str(e), 409)
 
     # -------------------------------------------------
     # SYSTEM / UNEXPECTED ERRORS
     # -------------------------------------------------
     except Exception:
-        frappe.db.rollback()
+        response = error("Internal server error while submitting invoice", 500)
+        # After error(), because its rollback would also remove the log entry
         frappe.log_error(frappe.get_traceback(), "Submit Sales Invoice Error")
-        return error("Internal server error while submitting invoice", 500)
+        return response
 
 
 @frappe.whitelist(allow_guest=False, methods=["GET"])
@@ -5046,7 +5071,7 @@ def get_customer_billing_and_payments():
             fields=[
                 "name", "posting_date", "customer",
                 "grand_total", "outstanding_amount",
-                "due_date", "status"
+                "due_date", "status", "debit_to"
             ]
         )
 
@@ -5069,9 +5094,16 @@ def get_customer_billing_and_payments():
             fields=[
                 "name", "posting_date", "party",
                 "paid_amount", "received_amount",
-                "mode_of_payment", "payment_type"
+                "mode_of_payment", "payment_type", "paid_from", "paid_to"
             ]
         )
+
+        # Leave out payments that are not for sales, such as security deposits
+        sales_accounts = _get_sales_receivable_accounts() | {inv["debit_to"] for inv in invoices}
+        payments = [
+            pay for pay in payments
+            if (pay["paid_to"] if pay["payment_type"] == "Pay" else pay["paid_from"]) in sales_accounts
+        ]
 
         # --------------------------
         # TOTALS
@@ -5178,37 +5210,43 @@ def _get_today_collection_data(mode_type=None):
     """
     today = frappe.utils.today()
     current_user = frappe.session.user
-    params = (today, current_user)
+    params = {
+        "today": today,
+        "user": current_user,
+        "mode_type": mode_type,
+        "accounts": list(_get_sales_receivable_accounts()) or [""],
+    }
 
     if mode_type is None:
         pe_sql = """
             SELECT COUNT(pe.name) AS c, COALESCE(SUM(pe.paid_amount), 0) AS amt
             FROM `tabPayment Entry` pe
-            WHERE pe.posting_date = %s AND pe.docstatus = 1
-                AND pe.payment_type = 'Receive' AND pe.owner = %s
+            WHERE pe.posting_date = %(today)s AND pe.docstatus = 1
+                AND pe.payment_type = 'Receive' AND pe.owner = %(user)s
+                AND (pe.party_type != 'Customer' OR pe.paid_from IN %(accounts)s)
         """
         si_sql = """
             SELECT COUNT(sip.name) AS c, COALESCE(SUM(sip.amount), 0) AS amt
             FROM `tabSales Invoice Payment` sip
             INNER JOIN `tabSales Invoice` si ON si.name = sip.parent
-            WHERE si.posting_date = %s AND si.docstatus = 1 AND si.owner = %s
+            WHERE si.posting_date = %(today)s AND si.docstatus = 1 AND si.owner = %(user)s
         """
     else:
         pe_sql = """
             SELECT COUNT(pe.name) AS c, COALESCE(SUM(pe.paid_amount), 0) AS amt
             FROM `tabPayment Entry` pe
-            INNER JOIN `tabMode of Payment` mop ON mop.name = pe.mode_of_payment AND mop.type = %s
-            WHERE pe.posting_date = %s AND pe.docstatus = 1
-                AND pe.payment_type = 'Receive' AND pe.owner = %s
+            INNER JOIN `tabMode of Payment` mop ON mop.name = pe.mode_of_payment AND mop.type = %(mode_type)s
+            WHERE pe.posting_date = %(today)s AND pe.docstatus = 1
+                AND pe.payment_type = 'Receive' AND pe.owner = %(user)s
+                AND (pe.party_type != 'Customer' OR pe.paid_from IN %(accounts)s)
         """
         si_sql = """
             SELECT COUNT(sip.name) AS c, COALESCE(SUM(sip.amount), 0) AS amt
             FROM `tabSales Invoice Payment` sip
             INNER JOIN `tabSales Invoice` si ON si.name = sip.parent
-            INNER JOIN `tabMode of Payment` mop ON mop.name = sip.mode_of_payment AND mop.type = %s
-            WHERE si.posting_date = %s AND si.docstatus = 1 AND si.owner = %s
+            INNER JOIN `tabMode of Payment` mop ON mop.name = sip.mode_of_payment AND mop.type = %(mode_type)s
+            WHERE si.posting_date = %(today)s AND si.docstatus = 1 AND si.owner = %(user)s
         """
-        params = (mode_type, today, current_user)
 
     pe_row = frappe.db.sql(pe_sql, params, as_dict=True)[0]
     si_row = frappe.db.sql(si_sql, params, as_dict=True)[0]
@@ -6249,6 +6287,24 @@ def get_tax_template_info():
         return {"status": "error", "message": str(e)}
 
 
+def _get_returnable_items():
+    """
+    Full item -> empty item pairs from Van App Settings. Empty when Returnable Items is
+    switched off, not filled in, or not migrated yet; the app then works without empties.
+    """
+    if not frappe.db.exists("DocType", "Van App Returnable Item"):
+        return {}
+    if not cint(frappe.db.get_single_value("Van App Settings", "enable_returnable_items")):
+        return {}
+    rows = frappe.get_all(
+        "Van App Returnable Item",
+        filters={"parent": "Van App Settings", "parenttype": "Van App Settings"},
+        fields=["full_item", "empty_item"],
+        order_by="idx asc",
+    )
+    return {row.full_item: row.empty_item for row in rows}
+
+
 @frappe.whitelist(allow_guest=False, methods=["GET"])
 def get_pwa_settings():
     """Returns feature flags and print format config for the PWA from Van App Settings."""
@@ -6277,6 +6333,7 @@ def get_pwa_settings():
                 "default_customer": default_customer,
                 "default_customer_type": _get_default_customer_type(),
                 "customer_types": _get_customer_types(),
+                "returnable_items": _get_returnable_items(),
                 **print_formats,
             }
         }

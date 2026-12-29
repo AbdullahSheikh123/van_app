@@ -13,6 +13,9 @@
   "default_payment_method",
   "column_break_payment",
   "auto_submit_payment_entry",
+  "section_break_returnable",
+  "enable_returnable_items",
+  "returnable_items",
   "section_break_print_formats",
   "pos_invoice_print_format",
   "quotation_print_format",
@@ -71,6 +74,25 @@
    "label": "Auto Submit Payment Entry"
   },
   {
+   "fieldname": "section_break_returnable",
+   "fieldtype": "Section Break",
+   "label": "Returnable Items"
+  },
+  {
+   "default": "0",
+   "description": "Track empties that customers give back, such as bottles or cylinders. When off, the app works without empties.",
+   "fieldname": "enable_returnable_items",
+   "fieldtype": "Check",
+   "label": "Enable Returnable Items"
+  },
+  {
+   "depends_on": "enable_returnable_items",
+   "fieldname": "returnable_items",
+   "fieldtype": "Table",
+   "label": "Returnable Items",
+   "options": "Van App Returnable Item"
+  },
+  {
    "fieldname": "section_break_print_formats",
    "fieldtype": "Section Break",
    "label": "Print Formats"
@@ -110,7 +132,7 @@
  ],
  "issingle": 1,
  "links": [],
- "modified": "2026-12-30 00:00:00.000000",
+ "modified": "2026-12-30 12:00:00.000000",
  "modified_by": "Administrator",
  "module": "Van App",
  "name": "Van App Settings",

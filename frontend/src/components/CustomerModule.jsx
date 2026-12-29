@@ -279,7 +279,7 @@ function CustomerModule({ customers, sales, payments, onAddCustomer, loadingCust
     // Fetch transaction history from API
     setLoadingTransactions(true);
     try {
-      const apiTransactions = await getCustomerBillingAndPayments(customer.name);
+      const apiTransactions = await getCustomerBillingAndPayments(customer.id);
       const transactionsArray = Array.isArray(apiTransactions) ? apiTransactions : [];
       setTransactions(transactionsArray);
     } catch (error) {

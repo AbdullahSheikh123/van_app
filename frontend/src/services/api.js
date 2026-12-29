@@ -475,7 +475,7 @@ const buildPartialInvoiceUpdate = (uiInvoice) => {
       payload.mode_of_payment = uiInvoice.payments[0].mode_of_payment || uiInvoice.payments[0].payment_method;
     }
   }
-  if (uiInvoice.mode_of_payment) {
+  if (uiInvoice.mode_of_payment !== undefined) { // '' = Credit
     payload.mode_of_payment = uiInvoice.mode_of_payment;
   }
 

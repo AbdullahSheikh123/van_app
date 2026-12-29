@@ -9,8 +9,11 @@ fixtures = [
     {
         "doctype": "Custom Field",
         "filters": [
-            ["dt", "=", "Sales Invoice"],
-            ["fieldname", "=", "custom_mode_of_payment"]
+            ["name", "in", [
+                "Sales Invoice-custom_mode_of_payment",
+                "Stock Entry-custom_van_customer",
+                "Stock Entry-custom_van_sales_invoice",
+            ]]
         ]
     }
 ]
