@@ -7,6 +7,8 @@ from datetime import datetime, timedelta
 from frappe import _, ValidationError
 from frappe.utils import getdate, flt, cint, nowdate, add_days, get_datetime, nowtime, today, strip_html, get_url, validate_phone_number
 
+from van_app.tracking import get_tracking_settings, set_invoice_location
+
 try:
     from erpnext.stock.stock_ledger import NegativeStockError
 except ImportError:
@@ -2917,6 +2919,7 @@ def convert_quotation_to_sales_order():
 def convert_sales_order_to_sales_invoice():
     """Convert a submitted Sales Order to a Sales Invoice using ERPNext's conversion logic."""
     try:
+        data = {}
         name = frappe.form_dict.get("name")
         if frappe.request.data:
             data = json.loads(frappe.request.data)
@@ -2938,6 +2941,7 @@ def convert_sales_order_to_sales_invoice():
         sales_invoice = make_sales_invoice(name)
         
         # Save the Sales Invoice
+        set_invoice_location(sales_invoice, data.get("location"))
         sales_invoice.insert(ignore_permissions=False)
         sales_invoice.save()
         
@@ -3453,6 +3457,7 @@ def create_sales_invoice():
         _apply_due_date(doc)
 
         doc.calculate_taxes_and_totals()
+        set_invoice_location(doc, data.get("location"))
 
         try:
             doc.insert(ignore_permissions=True)
@@ -5492,6 +5497,7 @@ def create_sales_return():
         if custom_return_reason:
             return_doc.custom_return_reason = custom_return_reason
         
+        set_invoice_location(return_doc, data.get("location"))
         return_doc.insert(ignore_permissions=True)
         frappe.db.commit()
         
@@ -6428,6 +6434,7 @@ def get_pwa_settings():
                 "default_customer_type": _get_default_customer_type(),
                 "customer_types": _get_customer_types(),
                 **_get_editing_settings(),
+                **get_tracking_settings(),
                 "returnable_items": {
                     full_item: frappe.db.get_value(
                         "Item", empty_item, ["item_code", "item_name", "stock_uom"], as_dict=True

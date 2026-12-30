@@ -1,6 +1,7 @@
 // API Service Layer for ERPNext Integration
 
 import { getCached, setCached, getPendingRequest, setPendingRequest, invalidateCache } from '../utils/apiCache';
+import { getInvoiceLocation } from '../utils/location';
 
 // In development, use proxy (/api) to avoid CORS issues.
 // When installed as van_app app, use same-origin /api (no env needed).
@@ -925,7 +926,7 @@ export const deleteCustomerAddress = async (addressName) => {
 export const createSalesInvoice = async (invoiceData) => {
   try {
     // Transform UI format to API format
-    const apiData = transformInvoiceToAPI(invoiceData);
+    const apiData = { ...transformInvoiceToAPI(invoiceData), location: await getInvoiceLocation() };
     
     const response = await apiRequest('/method/van_app.pwa.create_sales_invoice', {
       method: 'POST',
@@ -1700,7 +1701,7 @@ export const convertQuotationToSalesOrder = async (name) => {
 export const convertSalesOrderToSalesInvoice = async (name) => {
   const response = await apiRequest('/method/van_app.pwa.convert_sales_order_to_sales_invoice', {
     method: 'POST',
-    body: JSON.stringify({ name }),
+    body: JSON.stringify({ name, location: await getInvoiceLocation() }),
     headers: { 'Content-Type': 'application/json' },
   });
   const msg = response?.message || response;
@@ -2104,7 +2105,7 @@ export const createSalesReturn = async (returnData) => {
   try {
     const response = await apiRequest('/method/van_app.pwa.create_sales_return', {
       method: 'POST',
-      body: JSON.stringify(returnData),
+      body: JSON.stringify({ ...returnData, location: await getInvoiceLocation() }),
     });
     
     let data = response;
@@ -2372,6 +2373,19 @@ export const getTaxTemplateInfo = async () => {
     console.warn('getTaxTemplateInfo failed:', error);
     return { template: null, rate: 15, included_in_print_rate: false, taxes: [] };
   }
+};
+
+/**
+ * Send the driver's positions (see utils/location.js)
+ * @param {Array} points - [{id, age, latitude, longitude, accuracy}]
+ * @returns {Promise<Object>} {tracking: 0} when tracking is switched off in ERPNext
+ */
+export const saveLocations = async (points) => {
+  const response = await apiRequest('/method/van_app.tracking.save_locations', {
+    method: 'POST',
+    body: JSON.stringify({ points }),
+  });
+  return requireSuccess(response, 'ERP did not confirm that the positions were saved');
 };
 
 export const getPwaSettings = async () => {

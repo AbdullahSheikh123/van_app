@@ -6,3 +6,4 @@
 # Patches added in this section will be executed after doctypes are migrated
 van_app.patches.set_setting_defaults
 van_app.patches.create_van_driver_role
+van_app.patches.set_setting_defaults #2

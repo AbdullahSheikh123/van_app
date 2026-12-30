@@ -13,6 +13,12 @@ fixtures = [
                 "Sales Invoice-custom_mode_of_payment",
                 "Stock Entry-custom_van_customer",
                 "Stock Entry-custom_van_sales_invoice",
+                "Sales Invoice-custom_van_location_section",
+                "Sales Invoice-custom_van_latitude",
+                "Sales Invoice-custom_van_longitude",
+                "Sales Invoice-custom_van_location_column",
+                "Sales Invoice-custom_van_location_accuracy",
+                "Sales Invoice-custom_van_map_link",
             ]]
         ]
     }
@@ -35,6 +41,13 @@ doc_events = {
         "on_discard": "van_app.pwa.delete_draft_empties",
     }
 }
+
+scheduler_events = {
+    "daily": ["van_app.tracking.delete_old_locations"],
+}
+
+# Location history must not stop a user from being deleted
+ignore_links_on_delete = ["Van Driver Location"]
 
 # Apps
 # ------------------
@@ -115,6 +128,7 @@ doc_events = {
 
 # before_install = "van_app.install.before_install"
 after_install = "van_app.install.after_install"
+after_migrate = "van_app.workspace.add_map_link"
 
 # Uninstallation
 # ------------

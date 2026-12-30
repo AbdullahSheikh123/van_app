@@ -23,6 +23,11 @@
   "section_break_returnable",
   "enable_returnable_items",
   "returnable_items",
+  "section_break_location",
+  "enable_location_tracking",
+  "column_break_location",
+  "location_interval",
+  "location_history_days",
   "section_break_print_formats",
   "pos_invoice_print_format",
   "quotation_print_format",
@@ -142,6 +147,39 @@
    "options": "Van App Returnable Item"
   },
   {
+   "fieldname": "section_break_location",
+   "fieldtype": "Section Break",
+   "label": "Location Tracking"
+  },
+  {
+   "fieldname": "enable_location_tracking",
+   "fieldtype": "Check",
+   "label": "Enable Location Tracking",
+   "default": "0",
+   "description": "While a user with the Van Driver role is logged in and the app is open, send their position to ERPNext and save the place where each invoice is made. See the Live Van Map page."
+  },
+  {
+   "fieldname": "column_break_location",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "location_interval",
+   "fieldtype": "Int",
+   "label": "Send Every (seconds)",
+   "default": "30",
+   "depends_on": "enable_location_tracking",
+   "description": "10 to 600",
+   "non_negative": 1
+  },
+  {
+   "fieldname": "location_history_days",
+   "fieldtype": "Int",
+   "label": "Keep History (days)",
+   "default": "30",
+   "depends_on": "enable_location_tracking",
+   "non_negative": 1
+  },
+  {
    "fieldname": "section_break_print_formats",
    "fieldtype": "Section Break",
    "label": "Print Formats"
@@ -181,7 +219,7 @@
  ],
  "issingle": 1,
  "links": [],
- "modified": "2026-12-30 21:00:00.000000",
+ "modified": "2026-12-30 22:00:00.000000",
  "modified_by": "Administrator",
  "module": "Van App",
  "name": "Van App Settings",

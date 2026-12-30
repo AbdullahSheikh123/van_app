@@ -3,11 +3,13 @@ import { useState, useEffect, useRef, useCallback, useMemo, Suspense, lazy } fro
 import { Routes, Route, useNavigate, useLocation, Navigate, Link } from 'react-router-dom';
 import { Home, Users, ShoppingCart, FileText, Package, LogOut, Loader2, UserPlus, FileCheck, ClipboardList } from 'lucide-react';
 import InstallPrompt from './components/InstallPrompt';
+import LocationSetup from './components/LocationSetup';
 import OfflineIndicator from './components/OfflineIndicator';
 import Login from './components/Login';
 import UserMenu from './components/UserMenu';
 import SARSymbol from './components/SARSymbol';
 import { assetUrl } from './utils/assetUrl';
+import { finishTracking } from './utils/location';
 import { getCustomers, getSalesInvoiceList, createCustomer, createSalesInvoice, validateToken, logout, getStock, getPaymentEntriesList } from './services/api';
 
 // Lazy load route components for code splitting
@@ -340,6 +342,7 @@ function AppContent({ onLogout }) {
 
   const handleLogout = async () => {
     try {
+      await finishTracking(); // needs the login, so before logging out
       await logout();
     } catch (error) {
       console.error('Error during logout:', error);
@@ -455,6 +458,7 @@ function AppContent({ onLogout }) {
       </nav>
 
       <InstallPrompt />
+      <LocationSetup />
     </div>
   );
 }
