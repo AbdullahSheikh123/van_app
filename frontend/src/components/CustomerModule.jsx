@@ -43,9 +43,7 @@ function CustomerModule({ customers, sales, payments, onAddCustomer, loadingCust
   const [addressFormData, setAddressFormData] = useState({
     address_title: '',
     address_line1: '',
-    city: '',
-    country: 'Saudi Arabia',
-    pincode: ''
+    city: ''
   });
   const [showAddressForm, setShowAddressForm] = useState(false);
   const [editingAddressIndex, setEditingAddressIndex] = useState(null);
@@ -72,9 +70,7 @@ function CustomerModule({ customers, sales, payments, onAddCustomer, loadingCust
       setAddressFormData({
         address_title: existingAddress.address_title || '',
         address_line1: existingAddress.address_line1 || '',
-        city: existingAddress.city || '',
-        country: existingAddress.country || 'Saudi Arabia',
-        pincode: existingAddress.pincode || ''
+        city: existingAddress.city || ''
       });
       setEditingAddressIndex(0);
     } else {
@@ -82,9 +78,7 @@ function CustomerModule({ customers, sales, payments, onAddCustomer, loadingCust
       setAddressFormData({
         address_title: '',
         address_line1: '',
-        city: '',
-        country: 'Saudi Arabia',
-        pincode: ''
+        city: ''
       });
       setEditingAddressIndex(null);
     }
@@ -96,9 +90,7 @@ function CustomerModule({ customers, sales, payments, onAddCustomer, loadingCust
     setAddressFormData({
       address_title: address.address_title || '',
       address_line1: address.address_line1 || '',
-      city: address.city || '',
-      country: address.country || 'Saudi Arabia',
-      pincode: address.pincode || ''
+      city: address.city || ''
     });
     setEditingAddressIndex(index);
     setShowAddressForm(true);
@@ -106,14 +98,8 @@ function CustomerModule({ customers, sales, payments, onAddCustomer, loadingCust
 
   const handleSaveAddress = async () => {
     // Validate required fields
-    if (!addressFormData.address_line1 || !addressFormData.city || !addressFormData.country) {
-      alert('Please fill in all required fields (Address Line 1, City, Country)');
-      return;
-    }
-
-    // Validate backend-mandatory fields (backend requires non-empty values)
-    if (!addressFormData.address_title || !addressFormData.pincode) {
-      alert('Please fill in all fields. The following are required: Address Title and Pincode.');
+    if (!addressFormData.address_title || !addressFormData.address_line1 || !addressFormData.city) {
+      alert('Please fill in all required fields (Address Title, Address Line 1, City)');
       return;
     }
 
@@ -131,9 +117,7 @@ function CustomerModule({ customers, sales, payments, onAddCustomer, loadingCust
         customer: customerName.trim(),
         address_title: addressFormData.address_title.trim(),
         address_line1: addressFormData.address_line1.trim(),
-        city: addressFormData.city.trim(),
-        country: addressFormData.country.trim() || 'Saudi Arabia',
-        pincode: addressFormData.pincode.trim()
+        city: addressFormData.city.trim()
       };
 
       // Only one address per customer - if address exists, always update; otherwise create
@@ -157,9 +141,7 @@ function CustomerModule({ customers, sales, payments, onAddCustomer, loadingCust
       setAddressFormData({
         address_title: '',
         address_line1: '',
-        city: '',
-        country: 'Saudi Arabia',
-        pincode: ''
+        city: ''
       });
     } catch (error) {
       console.error('Error saving address:', error);
@@ -195,9 +177,7 @@ function CustomerModule({ customers, sales, payments, onAddCustomer, loadingCust
     setAddressFormData({
       address_title: '',
       address_line1: '',
-      city: '',
-      country: 'Saudi Arabia',
-      pincode: ''
+      city: ''
     });
   };
 
@@ -332,32 +312,6 @@ function CustomerModule({ customers, sales, payments, onAddCustomer, loadingCust
             value={addressFormData.city}
             onChange={handleAddressChange}
             placeholder="City"
-            required
-          />
-        </div>
-
-        <div className="form-group">
-          <label className="form-label">Country *</label>
-          <input
-            type="text"
-            name="country"
-            className="form-input"
-            value={addressFormData.country}
-            onChange={handleAddressChange}
-            placeholder="Country"
-            required
-          />
-        </div>
-
-        <div className="form-group">
-          <label className="form-label">Pincode *</label>
-          <input
-            type="text"
-            name="pincode"
-            className="form-input"
-            value={addressFormData.pincode}
-            onChange={handleAddressChange}
-            placeholder="Pincode"
             required
           />
         </div>

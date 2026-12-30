@@ -757,8 +757,6 @@ export const createCustomer = async (customerData) => {
  * @param {string} addressData.address_title - Address title (e.g., "Office Address")
  * @param {string} addressData.address_line1 - Address line 1 (required)
  * @param {string} addressData.city - City (required)
- * @param {string} addressData.country - Country (required, default: "Saudi Arabia")
- * @param {string} addressData.pincode - Pincode
  * @returns {Promise<Object>} Created address
  */
 export const createCustomerAddress = async (addressData) => {
@@ -768,9 +766,7 @@ export const createCustomerAddress = async (addressData) => {
       customer: addressData.customer,
       address_title: addressData.address_title,
       address_line1: addressData.address_line1,
-      city: addressData.city,
-      country: addressData.country,
-      pincode: addressData.pincode
+      city: addressData.city
     };
 
     const response = await apiRequest('/method/van_app.pwa.create_customer_address', {
@@ -862,8 +858,6 @@ export const getCustomerAddresses = async (customerName) => {
  * @param {string} addressData.address_title - Address title
  * @param {string} addressData.address_line1 - Address line 1
  * @param {string} addressData.city - City
- * @param {string} addressData.country - Country
- * @param {string} addressData.pincode - Pincode
  * @returns {Promise<Object>} Updated address
  */
 export const updateCustomerAddress = async (addressData) => {
@@ -882,9 +876,7 @@ export const updateCustomerAddress = async (addressData) => {
       address_name: addressFields.address_name,
       address_title: addressFields.address_title,
       address_line1: addressFields.address_line1,
-      city: addressFields.city,
-      country: addressFields.country,
-      pincode: addressFields.pincode
+      city: addressFields.city
     };
 
     // Encode customer name for query parameter

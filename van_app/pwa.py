@@ -1387,6 +1387,13 @@ def _get_user_company():
     return company
 
 
+def _get_default_country():
+    """Country for new addresses: the user's company, then System Settings."""
+    company = _get_user_company()
+    country = frappe.db.get_value("Company", company, "country") if company else None
+    return country or frappe.db.get_single_value("System Settings", "country")
+
+
 def _get_price_list(customer=None):
     """
     Resolve the selling price list for the current user.
@@ -1907,8 +1914,10 @@ def create_customer_address():
     - customer
     - address_title
     - address_line1
-    - country
-    - pincode
+    - city
+
+    Country is optional: ERPNext requires it, so it defaults to the country of the
+    user's company, then the site's country.
     """
 
     try:
@@ -1920,8 +1929,8 @@ def create_customer_address():
         customer = data.get("customer")
         address_title = data.get("address_title")
         address_line1 = data.get("address_line1")
-        country = data.get("country")
-        pincode = data.get("pincode")
+        country = data.get("country") or _get_default_country()
+        city = data.get("city")
 
         # -------------------------
         # VALIDATION
@@ -1935,8 +1944,7 @@ def create_customer_address():
         missing = []
         if not address_title: missing.append("address_title")
         if not address_line1: missing.append("address_line1")
-        if not country: missing.append("country")
-        if not pincode: missing.append("pincode")
+        if not city: missing.append("city")
 
         if missing:
             return {
@@ -1944,6 +1952,9 @@ def create_customer_address():
                 "message": "Missing mandatory fields",
                 "missing": missing
             }
+
+        if not country:
+            return {"status": "error", "message": "Set a Country on the Company in ERPNext first"}
 
         # -------------------------
         # CREATE ADDRESS DOC
@@ -1954,10 +1965,10 @@ def create_customer_address():
             "address_type": data.get("address_type", "Billing"),
 
             "address_line1": address_line1,
-            "city": data.get("city"),          # Optional
+            "city": city,
             "state": data.get("state"),        # Optional
             "country": country,
-            "pincode": pincode,
+            "pincode": data.get("pincode"),    # Optional
 
             "phone": data.get("phone"),
             "email_id": data.get("email_id"),
