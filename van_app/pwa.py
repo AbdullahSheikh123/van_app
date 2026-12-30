@@ -5,6 +5,7 @@ import hashlib
 import secrets
 from datetime import datetime, timedelta
 from frappe import _, ValidationError
+from frappe.permissions import get_role_permissions
 from frappe.utils import getdate, flt, cint, nowdate, add_days, get_datetime, nowtime, today, strip_html, get_url, validate_phone_number
 
 from van_app.tracking import get_tracking_settings, set_invoice_location
@@ -28,6 +29,32 @@ _PWA_PRINT_FORMAT_FALLBACKS = {
     "Sales Order":   "Standard",
     "Payment Entry": "Receipt voucher",
 }
+
+
+def _denied(doctype, ptype, name=None):
+    """
+    Error to return if the user's roles do not allow this action, else None.
+
+    Call it before anything the app does with ignore_permissions, and before get_all or SQL:
+    none of those look at Role Permissions Manager. User Permissions are not applied here on
+    purpose. They would block invoices whose items are outside the user's Item Groups but in
+    stock in the user's warehouse (see _apply_item_group_permissions).
+    """
+    user = frappe.session.user
+    owner = bool(name) and frappe.db.get_value(doctype, name, "owner") == user
+    rights = get_role_permissions(doctype, user=user, is_owner=owner)
+    only_own = rights.get("if_owner") or {}
+    # A right limited to the user's own documents: any of them when no document is named
+    allowed = (owner or not name) if ptype in only_own else rights.get(ptype)
+    if allowed:
+        return None
+    return {
+        "status": "error",
+        "permission_denied": 1,
+        "message": _("You do not have permission to {0} {1}. Ask your manager to change your role in ERPNext.").format(
+            _(ptype), _(doctype)
+        ),
+    }
 
 
 def _get_pwa_print_format(doctype):
@@ -558,6 +585,10 @@ def get_items_list():
     """
 
     try:
+        denied = _denied("Item", "read")
+        if denied:
+            return denied
+
         filters = {}
 
         customer = frappe.form_dict.get("customer")
@@ -906,6 +937,10 @@ def get_item_details():
     """
 
     try:
+        denied = _denied("Item", "read")
+        if denied:
+            return denied
+
         item_code = frappe.form_dict.get("item_code")
         customer_param = frappe.form_dict.get("customer")  # optional; not used for price
         logged_user = frappe.session.user
@@ -1130,6 +1165,10 @@ def create_item():
         JSON with created item details
     """
     try:
+        denied = _denied("Item", "create")
+        if denied:
+            return denied
+
         data = json.loads(frappe.request.data) if frappe.request.data else frappe.form_dict
         
         item_code = data.get("item_code")
@@ -1219,6 +1258,10 @@ def update_item():
                 "message": f"Item '{item_code}' not found"
             }
         
+        denied = _denied("Item", "write", item_code)
+        if denied:
+            return denied
+
         item_doc = frappe.get_doc("Item", item_code)
         
         updatable_fields = [
@@ -1257,6 +1300,8 @@ def update_item():
 def ensure_uom_exists(uom):
     """Create UOM if it doesn't exist"""
     if uom and not frappe.db.exists("UOM", uom):
+        if _denied("UOM", "create"):
+            frappe.throw(_("UOM {0} does not exist in ERPNext").format(uom))
         frappe.get_doc({
             "doctype": "UOM",
             "uom_name": uom
@@ -1337,6 +1382,8 @@ def ensure_item_exists(item_data):
     item_code = item_data.get("item_code")
     
     if frappe.db.exists("Item", item_code):
+        if _denied("Item", "write", item_code):
+            return  # sell the item as it is
         item_doc = frappe.get_doc("Item", item_code)
         updated = False
         
@@ -1352,6 +1399,8 @@ def ensure_item_exists(item_data):
             item_doc.save(ignore_permissions=True)
             frappe.logger().info(f"🔄 Updated item: {item_code}")
     else:
+        if _denied("Item", "create"):
+            frappe.throw(_("Item {0} does not exist in ERPNext").format(item_code))
         is_stock_item = item_data.get("is_stock_item", 1)
         
         item_doc = frappe.get_doc({
@@ -1610,6 +1659,10 @@ def get_customers_list():
     """
 
     try:
+        denied = _denied("Customer", "read")
+        if denied:
+            return denied
+
         filters = {}
 
         customer_group = frappe.form_dict.get("customer_group")
@@ -1827,6 +1880,10 @@ def create_customer():
         JSON with customer details. data.name is the Customer ID.
     """
     try:
+        denied = _denied("Customer", "create")
+        if denied:
+            return denied
+
         if frappe.request.data:
             data = json.loads(frappe.request.data)
         else:
@@ -1923,6 +1980,10 @@ def create_customer_address():
     """
 
     try:
+        denied = _denied("Address", "create")
+        if denied:
+            return denied
+
         data = json.loads(frappe.request.data) if frappe.request.data else frappe.form_dict
 
         # -------------------------
@@ -2055,6 +2116,10 @@ def update_customer_address():
             return {"status": "error", "message": f"Address '{address_name}' not found"}
 
         # Load document
+        denied = _denied("Address", "write", address_name)
+        if denied:
+            return denied
+
         doc = frappe.get_doc("Address", address_name)
 
         # -----------------------------
@@ -2119,6 +2184,10 @@ def delete_customer_address(address_name=None):
             return {"status": "error", "message": "address_name is required"}
         if not frappe.db.exists("Address", address_name):
             return {"status": "error", "message": f"Address '{address_name}' not found"}
+        denied = _denied("Address", "delete", address_name)
+        if denied:
+            return denied
+
         frappe.delete_doc("Address", address_name, ignore_permissions=True)
         frappe.db.commit()
         return {"status": "success", "message": f"Address '{address_name}' deleted successfully"}
@@ -2149,6 +2218,10 @@ def get_customer_with_addresses():
         # ----------------------------
         # CUSTOMER DETAILS
         # ----------------------------
+        denied = _denied("Customer", "read", customer)
+        if denied:
+            return denied
+
         cust = frappe.get_doc("Customer", customer)
 
         customer_details = {
@@ -2173,7 +2246,7 @@ def get_customer_with_addresses():
             fields=["parent as address_name"]
         )
 
-        if not address_links:
+        if not address_links or _denied("Address", "read"):
             return {
                 "status": "success",
                 "customer": customer_details,
@@ -2254,6 +2327,10 @@ def get_sales_invoice_list():
     Supports limit/offset for faster loading (default limit=20).
     Print Format: Sales Invoice PF
     """
+    denied = _denied("Sales Invoice", "read")
+    if denied:
+        return denied
+
     customer = frappe.form_dict.get("customer")
     status = frappe.form_dict.get("status")
     start_date = frappe.form_dict.get("start_date")
@@ -2382,6 +2459,10 @@ def get_sales_invoice_list():
 @frappe.whitelist(allow_guest=False, methods=["GET"])
 def get_lead_list():
     """List leads (owner or assigned to current user). Supports limit, offset, search."""
+    denied = _denied("Lead", "read")
+    if denied:
+        return denied
+
     search = (frappe.form_dict.get("search") or frappe.form_dict.get("q") or "").strip()
     limit = max(1, min(cint(frappe.form_dict.get("limit"), 20), 100))
     offset = max(0, cint(frappe.form_dict.get("offset"), 0))
@@ -2429,6 +2510,10 @@ def get_lead_details():
     name = frappe.form_dict.get("name")
     if not name or not frappe.db.exists("Lead", name):
         return {"status": "error", "message": "Lead not found"}
+    denied = _denied("Lead", "read", name)
+    if denied:
+        return denied
+
     doc = frappe.get_doc("Lead", name)
     return {"status": "ok", "lead": doc.as_dict()}
 
@@ -2437,6 +2522,10 @@ def get_lead_details():
 def create_lead():
     """Create a new Lead."""
     try:
+        denied = _denied("Lead", "create")
+        if denied:
+            return denied
+
         data = json.loads(frappe.request.data) if frappe.request.data else frappe.form_dict
         lead_name = (data.get("first_name") or "").strip() or (data.get("lead_name") or "").strip()
         company_name = (data.get("company_name") or "").strip()
@@ -2472,6 +2561,10 @@ def create_lead():
 @frappe.whitelist(allow_guest=False, methods=["GET"])
 def get_quotation_list():
     """List quotations (owner or assigned). Supports limit, offset, search."""
+    denied = _denied("Quotation", "read")
+    if denied:
+        return denied
+
     search = (frappe.form_dict.get("search") or frappe.form_dict.get("q") or "").strip()
     limit = max(1, min(cint(frappe.form_dict.get("limit"), 20), 100))
     offset = max(0, cint(frappe.form_dict.get("offset"), 0))
@@ -2525,6 +2618,10 @@ def get_quotation_details():
     name = frappe.form_dict.get("name")
     if not name or not frappe.db.exists("Quotation", name):
         return {"status": "error", "message": "Quotation not found"}
+    denied = _denied("Quotation", "read", name)
+    if denied:
+        return denied
+
     doc = frappe.get_doc("Quotation", name)
     base_url = frappe.utils.get_url()
     print_format = frappe.utils.quote(_get_pwa_print_format("Quotation"))
@@ -2550,6 +2647,10 @@ def get_quotation_details():
 def create_quotation():
     """Create a new Quotation. quotation_to: Lead or Customer, party_name: name of Lead/Customer, items: list of {item_code, qty, rate, uom}."""
     try:
+        denied = _denied("Quotation", "create")
+        if denied:
+            return denied
+
         data = json.loads(frappe.request.data) if frappe.request.data else frappe.form_dict
         quotation_to = (data.get("quotation_to") or "Customer").strip()
         party_name = (data.get("party_name") or data.get("customer") or "").strip()
@@ -2637,6 +2738,10 @@ def submit_quotation():
             name = data.get("name") or name
         if not name or not frappe.db.exists("Quotation", name):
             return {"status": "error", "message": "Quotation not found"}
+        denied = _denied("Quotation", "submit", name)
+        if denied:
+            return denied
+
         doc = frappe.get_doc("Quotation", name)
         if doc.docstatus == 1:
             return {"status": "ok", "message": "Quotation already submitted", "name": doc.name}
@@ -2659,6 +2764,10 @@ def cancel_quotation():
             name = data.get("name") or name
         if not name or not frappe.db.exists("Quotation", name):
             return {"status": "error", "message": "Quotation not found"}
+        denied = _denied("Quotation", "cancel", name)
+        if denied:
+            return denied
+
         doc = frappe.get_doc("Quotation", name)
         if doc.docstatus == 0:
             return {"status": "error", "message": "Draft quotation cannot be cancelled"}
@@ -2681,6 +2790,10 @@ def amend_quotation():
             name = data.get("name") or name
         if not name or not frappe.db.exists("Quotation", name):
             return {"status": "error", "message": "Quotation not found"}
+        denied = _denied("Quotation", "amend", name)
+        if denied:
+            return denied
+
         doc = frappe.get_doc("Quotation", name)
         if doc.docstatus == 0:
             return {"status": "error", "message": "Draft quotation cannot be amended. Submit and cancel first."}
@@ -2701,6 +2814,10 @@ def amend_quotation():
 @frappe.whitelist(allow_guest=False, methods=["GET"])
 def get_sales_order_list():
     """List sales orders (owner or assigned). Supports limit, offset, search."""
+    denied = _denied("Sales Order", "read")
+    if denied:
+        return denied
+
     search = (frappe.form_dict.get("search") or frappe.form_dict.get("q") or "").strip()
     limit = max(1, min(cint(frappe.form_dict.get("limit"), 20), 100))
     offset = max(0, cint(frappe.form_dict.get("offset"), 0))
@@ -2742,6 +2859,10 @@ def get_sales_order_details():
     name = frappe.form_dict.get("name")
     if not name or not frappe.db.exists("Sales Order", name):
         return {"status": "error", "message": "Sales Order not found"}
+    denied = _denied("Sales Order", "read", name)
+    if denied:
+        return denied
+
     doc = frappe.get_doc("Sales Order", name)
     base_url = frappe.utils.get_url()
     print_format = frappe.utils.quote(_get_pwa_print_format("Sales Order"))
@@ -2767,6 +2888,10 @@ def get_sales_order_details():
 def create_sales_order():
     """Create a new Sales Order. customer: Customer name, items: list of {item_code, qty, rate, uom}."""
     try:
+        denied = _denied("Sales Order", "create")
+        if denied:
+            return denied
+
         data = json.loads(frappe.request.data) if frappe.request.data else frappe.form_dict
         customer = (data.get("customer") or data.get("customer_name") or "").strip()
         items = data.get("items") or []
@@ -2860,6 +2985,10 @@ def submit_sales_order():
             name = data.get("name") or name
         if not name or not frappe.db.exists("Sales Order", name):
             return {"status": "error", "message": "Sales Order not found"}
+        denied = _denied("Sales Order", "submit", name)
+        if denied:
+            return denied
+
         doc = frappe.get_doc("Sales Order", name)
         if doc.docstatus == 1:
             return {"status": "ok", "message": "Sales Order already submitted", "name": doc.name}
@@ -2876,6 +3005,10 @@ def submit_sales_order():
 def convert_quotation_to_sales_order():
     """Convert a submitted Quotation to a Sales Order using ERPNext's conversion logic."""
     try:
+        denied = _denied("Sales Order", "create")
+        if denied:
+            return denied
+
         name = frappe.form_dict.get("name")
         if frappe.request.data:
             data = json.loads(frappe.request.data)
@@ -2884,6 +3017,10 @@ def convert_quotation_to_sales_order():
         if not name or not frappe.db.exists("Quotation", name):
             return {"status": "error", "message": "Quotation not found"}
         
+        denied = _denied("Quotation", "read", name)
+        if denied:
+            return denied
+
         quotation = frappe.get_doc("Quotation", name)
         
         # Check if quotation is submitted
@@ -2919,6 +3056,10 @@ def convert_quotation_to_sales_order():
 def convert_sales_order_to_sales_invoice():
     """Convert a submitted Sales Order to a Sales Invoice using ERPNext's conversion logic."""
     try:
+        denied = _denied("Sales Invoice", "create")
+        if denied:
+            return denied
+
         data = {}
         name = frappe.form_dict.get("name")
         if frappe.request.data:
@@ -2928,6 +3069,10 @@ def convert_sales_order_to_sales_invoice():
         if not name or not frappe.db.exists("Sales Order", name):
             return {"status": "error", "message": "Sales Order not found"}
         
+        denied = _denied("Sales Order", "read", name)
+        if denied:
+            return denied
+
         sales_order = frappe.get_doc("Sales Order", name)
         
         # Check if sales order is submitted
@@ -2969,6 +3114,10 @@ def update_quotation():
         if not frappe.db.exists("Quotation", quotation_name):
             return {"status": "error", "message": f"Quotation '{quotation_name}' not found"}
         
+        denied = _denied("Quotation", "write", quotation_name)
+        if denied:
+            return denied
+
         doc = frappe.get_doc("Quotation", quotation_name)
         
         if doc.docstatus != 0:
@@ -3050,6 +3199,10 @@ def update_sales_order():
         if not frappe.db.exists("Sales Order", sales_order_name):
             return {"status": "error", "message": f"Sales Order '{sales_order_name}' not found"}
         
+        denied = _denied("Sales Order", "write", sales_order_name)
+        if denied:
+            return denied
+
         doc = frappe.get_doc("Sales Order", sales_order_name)
         
         if doc.docstatus != 0:
@@ -3157,6 +3310,10 @@ def create_sales_invoice():
     """
 
     try:
+        denied = _denied("Sales Invoice", "create")
+        if denied:
+            return denied
+
         data = json.loads(frappe.request.data) if frappe.request.data else frappe.form_dict
 
         # --------------------------------------------------
@@ -3521,6 +3678,10 @@ def get_invoice_details():
         # -------------------------
         # FETCH INVOICE
         # -------------------------
+        denied = _denied("Sales Invoice", "read", invoice_name)
+        if denied:
+            return denied
+
         doc = frappe.get_doc("Sales Invoice", invoice_name)
 
         # -------------------------
@@ -3658,6 +3819,10 @@ def update_sales_invoice():
 
         if not frappe.db.exists("Sales Invoice", invoice_name):
             return {"status": "error", "message": f"Sales Invoice '{invoice_name}' not found"}
+
+        denied = _denied("Sales Invoice", "write", invoice_name)
+        if denied:
+            return denied
 
         doc = frappe.get_doc("Sales Invoice", invoice_name)
         doc.flags.ignore_permissions = True
@@ -3916,6 +4081,13 @@ def submit_sales_invoice():
 
         inv = frappe.get_doc("Sales Invoice", invoice_name)
 
+        # An invoice with a payment method also makes its Payment Entry
+        denied = _denied("Sales Invoice", "submit", invoice_name) or (
+            (inv.get("custom_mode_of_payment") or "").strip() and _denied("Payment Entry", "create")
+        )
+        if denied:
+            return error(denied["message"], 403)
+
         if inv.docstatus == 1:
             return error("Invoice already submitted", 409)
 
@@ -4132,6 +4304,10 @@ def get_payment_entries_list():
     """
 
     try:
+        denied = _denied("Payment Entry", "read")
+        if denied:
+            return denied
+
         company = _get_user_company()
         filters = {
             "docstatus": ["!=", 2],   # Exclude Cancelled
@@ -4233,6 +4409,10 @@ def get_payment_entry_details():
             }
 
        
+        denied = _denied("Payment Entry", "read", payment_entry_name)
+        if denied:
+            return denied
+
         pe = frappe.get_doc("Payment Entry", payment_entry_name)
 
        
@@ -4374,6 +4554,12 @@ def create_payment_entry():
     """
     try:
         data = json.loads(frappe.request.data) if frappe.request.data else frappe.form_dict
+
+        denied = _denied("Payment Entry", "create") or (
+            data.get("submit") and _denied("Payment Entry", "submit")
+        )
+        if denied:
+            return denied
         
         required_fields = ["party_type", "party", "payment_type", "paid_amount", "mode_of_payment"]
         for field in required_fields:
@@ -4559,6 +4745,10 @@ def submit_payment_entry():
                 "message": f"Payment Entry '{payment_entry_name}' not found"
             }
         
+        denied = _denied("Payment Entry", "submit", payment_entry_name)
+        if denied:
+            return denied
+
         pe = frappe.get_doc("Payment Entry", payment_entry_name)
         
         if pe.docstatus == 1:
@@ -4618,6 +4808,10 @@ def get_accounts_receivable_summary():
         JSON with accounts receivable summary
     """
     try:
+        denied = _denied("Sales Invoice", "read")
+        if denied:
+            return denied
+
         filters = {}
         
         customer = frappe.form_dict.get("customer")
@@ -4759,6 +4953,13 @@ def get_customer_receivable_details():
         JSON with detailed customer receivable information
     """
     try:
+        denied = _denied("Sales Invoice", "read")
+        if denied:
+            return denied
+        denied = _denied("Payment Entry", "read")
+        if denied:
+            return denied
+
         customer = frappe.form_dict.get("customer")
         
         if not customer:
@@ -4937,6 +5138,10 @@ def get_outstanding_invoices_for_payment():
         JSON with list of outstanding invoices ready for payment allocation
     """
     try:
+        denied = _denied("Sales Invoice", "read")
+        if denied:
+            return denied
+
         customer = frappe.form_dict.get("customer")
         
         if not customer:
@@ -5026,6 +5231,13 @@ def get_customer_billing_and_payments():
     """
 
     try:
+        denied = _denied("Sales Invoice", "read")
+        if denied:
+            return denied
+        denied = _denied("Payment Entry", "read")
+        if denied:
+            return denied
+
         customer = frappe.form_dict.get("customer")
         from_date = frappe.form_dict.get("from_date")
         to_date = frappe.form_dict.get("to_date")
@@ -5151,6 +5363,10 @@ def get_today_sales():
     """Today's sales invoice total (logged-in user only)"""
 
     try:
+        denied = _denied("Sales Invoice", "read")
+        if denied:
+            return denied
+
         today = frappe.utils.today()
         current_user = frappe.session.user
 
@@ -5251,6 +5467,10 @@ def get_today_collection():
     Includes both Payment Entry and included payments on Sales Invoices. No mode filter.
     """
     try:
+        denied = _denied("Payment Entry", "read")
+        if denied:
+            return denied
+
         today = frappe.utils.today()
         total_amount, total_count = _get_today_collection_data(mode_type=None)
         return {
@@ -5269,6 +5489,10 @@ def get_today_collection():
 def get_today_cash_collection():
     """Today's CASH collection (Mode of Payment type = 'Cash'). PE + Sales Invoice payments."""
     try:
+        denied = _denied("Payment Entry", "read")
+        if denied:
+            return denied
+
         today = frappe.utils.today()
         total_amount, total_count = _get_today_collection_data(mode_type="Cash")
         return {
@@ -5287,6 +5511,10 @@ def get_today_cash_collection():
 def get_today_bank_collection():
     """Today's BANK collection (Mode of Payment type = 'Bank'). PE + Sales Invoice payments."""
     try:
+        denied = _denied("Payment Entry", "read")
+        if denied:
+            return denied
+
         today = frappe.utils.today()
         total_amount, total_count = _get_today_collection_data(mode_type="Bank")
         return {
@@ -5306,6 +5534,10 @@ def get_daily_pos_collection():
     """Today's POS (Shabaka) collection — logged-in user only"""
 
     try:
+        denied = _denied("Sales Invoice", "read")
+        if denied:
+            return denied
+
         today = frappe.utils.today()
         current_user = frappe.session.user
 
@@ -5355,6 +5587,10 @@ def create_sales_return():
     """
     
     try:
+        denied = _denied("Sales Invoice", "create")
+        if denied:
+            return denied
+
         data = json.loads(frappe.request.data) if frappe.request.data else frappe.form_dict
         
         # Required field
@@ -5366,6 +5602,10 @@ def create_sales_return():
         if not frappe.db.exists("Sales Invoice", original_invoice):
             return {"status": "error", "message": f"Sales Invoice '{original_invoice}' not found"}
         
+        denied = _denied("Sales Invoice", "read", original_invoice)
+        if denied:
+            return denied
+
         original_doc = frappe.get_doc("Sales Invoice", original_invoice)
         
         if original_doc.docstatus != 1:
@@ -5574,6 +5814,14 @@ def submit_sales_return():
         if not frappe.db.exists("Sales Invoice", return_invoice):
             return {"status": "error", "message": f"Sales Invoice '{return_invoice}' not found"}
         
+        # The refund is checked here too, because the return is committed before it is made
+        denied = _denied("Sales Invoice", "submit", return_invoice) or (
+            data.get("create_payment")
+            and (_denied("Payment Entry", "create") or _denied("Payment Entry", "submit"))
+        )
+        if denied:
+            return denied
+
         return_doc = frappe.get_doc("Sales Invoice", return_invoice)
         
         # Validate it's a return invoice
@@ -5709,6 +5957,10 @@ def get_sales_return_details():
         if not frappe.db.exists("Sales Invoice", return_invoice):
             return {"status": "error", "message": f"Sales Invoice '{return_invoice}' not found"}
         
+        denied = _denied("Sales Invoice", "read", return_invoice)
+        if denied:
+            return denied
+
         return_doc = frappe.get_doc("Sales Invoice", return_invoice)
         
         if not return_doc.is_return:
@@ -5794,6 +6046,10 @@ def get_sales_returns_list():
     """
 
     try:
+        denied = _denied("Sales Invoice", "read")
+        if denied:
+            return denied
+
         filters = {"is_return": 1}
 
         # Restrict to current user's records
@@ -5870,6 +6126,10 @@ def get_sales_returns_list():
 def get_stock_balance_summary():
 
     try:
+        denied = _denied("Item", "read")
+        if denied:
+            return denied
+
         warehouse = frappe.form_dict.get("warehouse")
         company = frappe.form_dict.get("company") or _get_user_company()
 
@@ -5932,6 +6192,10 @@ def get_stock_balance_summary():
 def get_stock_levels():
 
     try:
+        denied = _denied("Item", "read")
+        if denied:
+            return denied
+
         warehouse = frappe.form_dict.get("warehouse")
         company = frappe.form_dict.get("company") or _get_user_company()
         item_code_search = frappe.form_dict.get("item_code")
@@ -6091,6 +6355,10 @@ def get_stock_balance_complete():
     """
     
     try:
+        denied = _denied("Item", "read")
+        if denied:
+            return denied
+
         # Get summary
         summary_response = get_stock_balance_summary()
         if summary_response["status"] != "success":
@@ -6132,6 +6400,10 @@ def get_stock_balance():
     """
 
     try:
+        denied = _denied("Item", "read")
+        if denied:
+            return denied
+
         # -----------------------------
         # USER CONTEXT
         # -----------------------------

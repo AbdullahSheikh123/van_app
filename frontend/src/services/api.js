@@ -231,6 +231,13 @@ const apiRequest = async (endpoint, options = {}, useCache = false) => {
 
       const data = await response.json();
       // ERPNext typically returns {message: {...}} format
+
+      // The user's role does not allow this. Thrown here because not every caller checks status.
+      if (data?.message?.permission_denied) {
+        const err = new Error(data.message.message);
+        err.response = data;
+        throw err;
+      }
       
       // Cache successful GET responses if caching is enabled
       if (useCache && isReadOperation && response.ok) {
