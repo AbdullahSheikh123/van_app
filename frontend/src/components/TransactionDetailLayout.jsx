@@ -38,30 +38,23 @@ export function TransactionDetailLayout({
     return `${day}/${month}/${year}`;
   },
   extraActions,
-  pdfUrl,
   /** Doctype for print (e.g. 'Sales Invoice', 'Quotation'). When set with printDocName, Print uses API (default format + letterhead). */
   printDoctype,
   /** Document name for print. Required when printDoctype is set. */
   printDocName,
-  /** Letterhead name (e.g. doc.letter_head) to pass to print URL. */
-  printLetterhead,
   /** Show the Excl. Rate column (only meaningful when items carry tax_exclusive/tax_exclusive_rate). */
   taxExclusiveEnabled = false,
 }) {
   const [printing, setPrinting] = useState(false);
   const handlePrint = () => {
-    if (pdfUrl) {
-      window.open(pdfUrl, '_blank');
-      return;
-    }
     if (printDoctype && printDocName) {
       setPrinting(true);
-      openPrintPdf(printDoctype, printDocName, printLetterhead).catch((err) => {
+      openPrintPdf(printDoctype, printDocName).catch((err) => {
         alert(err?.message || 'Print failed');
       }).finally(() => setPrinting(false));
     }
   };
-  const showPrint = docstatus === 1 && (pdfUrl || (printDoctype && printDocName));
+  const showPrint = docstatus === 1 && printDoctype && printDocName;
 
   return (
     <div className="sales-detail fade-in">

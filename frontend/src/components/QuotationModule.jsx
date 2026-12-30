@@ -1198,10 +1198,8 @@ function QuotationModule({ customers = [], items = [] }) {
         total={doc?.grand_total}
         formatDate={formatDate}
         extraActions={extraActions}
-        pdfUrl={doc?.pdf_url}
         printDoctype="Quotation"
         printDocName={doc?.name}
-        printLetterhead={doc?.letter_head}
         taxExclusiveEnabled={taxExclusiveEnabled}
       />
       {errorDialogElement}

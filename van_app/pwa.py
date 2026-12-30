@@ -364,6 +364,45 @@ _PWA_PRINT_TOKEN_PREFIX = "pwa_print:"
 _PWA_PRINT_TOKEN_TTL = 120  # seconds
 
 
+@frappe.whitelist(allow_guest=False, methods=["POST"])
+def get_print_html():
+    """
+    The ERPNext print page of a document, as HTML.
+
+    The app cannot open /printview itself: that page needs an ERPNext session, and the app
+    signs in with API keys. POST, so that an entry in the Error Log is kept.
+    """
+    data = json.loads(frappe.request.data) if frappe.request.data else frappe.form_dict
+    doctype, name = data.get("doctype"), data.get("name")
+    if doctype not in _PWA_PRINT_DOCTYPES:
+        return {"status": "error", "message": _("Print not allowed for this document type")}
+    if not name or not frappe.db.exists(doctype, name):
+        return {"status": "error", "message": _("{0} not found").format(_(doctype))}
+    denied = _denied(doctype, "print", name)
+    if denied:
+        return denied
+
+    print_format = frappe.db.get_single_value("Van App Settings", _PWA_PRINT_FORMAT_FIELDS[doctype])
+    if not print_format or not frappe.db.exists("Print Format", print_format):
+        print_format = frappe.get_meta(doctype).default_print_format or "Standard"
+
+    # Role rights were checked above. ERPNext's own check also applies User Permissions, which
+    # would refuse invoices the user may submit (see _denied).
+    frappe.flags.ignore_print_permissions = True
+    try:
+        doc = frappe.get_doc(doctype, name)
+        html = frappe.get_print(
+            doctype, name, print_format=print_format, doc=doc, letterhead=doc.get("letter_head") or None
+        )
+    except Exception as e:
+        frappe.db.rollback()
+        frappe.log_error("Print Error", frappe.get_traceback())
+        return {"status": "error", "message": _("Could not print: {0}").format(strip_html(str(e)))}
+    finally:
+        frappe.flags.ignore_print_permissions = False
+    return {"status": "success", "html": html}
+
+
 @frappe.whitelist(allow_guest=False, methods=["GET"])
 def get_print_pdf_token(doctype=None, name=None):
     """

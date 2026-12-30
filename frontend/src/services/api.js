@@ -1173,45 +1173,40 @@ export const logout = async () => {
 };
 
 /**
- * Open Frappe printview page for a document (same print page for all: Sales Invoice, Sales Order, Quotation, Payment Entry).
- * Uses default print format and letterhead from the doc. Only use when doc.docstatus === 1.
- * @param {string} doctype - e.g. 'Sales Invoice', 'Sales Order', 'Quotation', 'Payment Entry'
+ * Print a document: opens ERPNext's print page in a new tab and starts printing.
+ * The server picks the print format (Van App Settings) and the document's letterhead.
+ * @param {string} doctype - 'Sales Invoice', 'Sales Order', 'Quotation' or 'Payment Entry'
  * @param {string} name - document name
- * @param {string} [letterhead] - optional letterhead name (e.g. doc.letter_head) so printview uses doc's letterhead
  */
-export const openPrintPdf = (doctype, name, letterhead, printFormat) => {
-  const params = new URLSearchParams({
-    doctype,
-    name,
-    no_letterhead: '0',
-  });
-  if (letterhead && String(letterhead).trim()) {
-    params.set('letterhead', String(letterhead).trim());
+export const openPrintPdf = async (doctype, name) => {
+  // Open the tab before waiting for the server, otherwise the browser blocks it as a popup
+  const printWindow = window.open('', '_blank');
+  if (!printWindow) {
+    throw new Error('The browser blocked the print page. Allow pop-ups for this app and try again.');
   }
-  if (printFormat && String(printFormat).trim()) {
-    params.set('format', String(printFormat).trim());
-  }
-  const printUrl = `${typeof window !== 'undefined' ? window.location.origin : ''}/printview?${params.toString()}`;
-  // Deliberately NOT using Frappe's own trigger_print=1: that script calls window.print()
-  // then force-closes the tab after a fixed 5s timeout regardless of whether printing
-  // actually finished. On a Bluetooth thermal printer, the OS hand-off to the print-bridge
-  // app can easily take longer than that, so the tab gets killed mid-print. We trigger
-  // print ourselves instead and never auto-close the tab - the user closes it when done.
-  const printWindow = window.open(printUrl, '_blank');
-  if (printWindow) {
-    // Rely solely on the 'load' event for the real navigation - checking
-    // document.readyState here is unreliable because a freshly opened window's
-    // initial about:blank placeholder can already report 'complete' before it
-    // has navigated to printUrl, which would trigger print on the blank page.
-    printWindow.addEventListener('load', () => {
-      try {
-        printWindow.print();
-      } catch (e) {
-        // Window may already be closed by the user; nothing to do.
-      }
+  try {
+    printWindow.document.write('<p style="font: 16px sans-serif; text-align: center; margin-top: 40vh">Loading…</p>');
+    const response = await apiRequest('/method/van_app.pwa.get_print_html', {
+      method: 'POST',
+      body: JSON.stringify({ doctype, name }),
     });
+    const result = response?.message;
+    if (result?.status !== 'success') {
+      throw new Error(result?.message || 'Print failed');
+    }
+    // The tab is never closed for the user: handing over to a Bluetooth printer app can take
+    // long. ERPNext's "Get PDF" link is hidden because it needs an ERPNext login.
+    printWindow.document.open();
+    printWindow.document.write(
+      `${result.html}
+      <style>a[href*="download_pdf"] { display: none !important; }</style>
+      <script>window.addEventListener('load', () => window.print());</script>`
+    );
+    printWindow.document.close();
+  } catch (error) {
+    printWindow.close();
+    throw error;
   }
-  return Promise.resolve();
 };
 
 /**
