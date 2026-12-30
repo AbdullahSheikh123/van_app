@@ -1,5 +1,7 @@
 import frappe
 
+from van_app.roles import setup_van_driver_role
+
 SETTINGS = "Van App Settings"
 OLD_SETTINGS = "Fateh PWA Settings"  # name of the settings before the app was renamed from fateh_pwa
 
@@ -7,6 +9,7 @@ OLD_SETTINGS = "Fateh PWA Settings"  # name of the settings before the app was r
 def after_install():
     copy_old_settings()
     set_setting_defaults()
+    setup_van_driver_role()
 
 
 def copy_old_settings():
