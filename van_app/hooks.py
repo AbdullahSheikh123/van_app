@@ -11,6 +11,9 @@ fixtures = [
         "filters": [
             ["name", "in", [
                 "Sales Invoice-custom_mode_of_payment",
+                "Customer-custom_van_empties_section",
+                "Customer-custom_van_empties",
+                "Customer-custom_van_empties_balance",
                 "Stock Entry-custom_van_customer",
                 "Stock Entry-custom_van_sales_invoice",
                 "Sales Invoice-custom_van_location_section",
@@ -34,6 +37,9 @@ after_request = ["van_app.utils.after_request"]
 
 # Empties collected with an invoice follow that invoice (Van App Settings > Returnable Items)
 doc_events = {
+    "Customer": {
+        "validate": "van_app.empties.validate_customer",
+    },
     "Sales Invoice": {
         "on_submit": "van_app.pwa.submit_empties",
         "on_cancel": "van_app.pwa.cancel_empties",
@@ -41,6 +47,8 @@ doc_events = {
         "on_discard": "van_app.pwa.delete_draft_empties",
     }
 }
+
+doctype_js = {"Customer": "public/js/customer.js"}
 
 scheduler_events = {
     "daily": ["van_app.tracking.delete_old_locations"],

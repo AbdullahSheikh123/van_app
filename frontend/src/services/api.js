@@ -285,6 +285,7 @@ const transformCustomerFromAPI = (apiCustomer) => {
     email: apiCustomer.email_id || apiCustomer.email || '',
     city: apiCustomer.city || apiCustomer.territory || '',
     balance: parseFloat(apiCustomer.outstanding_amount || apiCustomer.balance || 0),
+    empties: apiCustomer.empties_balance || 0, // only sent when Show Empties Balance is on
     customer_type: apiCustomer.customer_type || 'Individual',
     customer_group: apiCustomer.customer_group || 'Commercial',
     territory: apiCustomer.territory || '',
@@ -2391,6 +2392,13 @@ export const saveLocations = async (points) => {
     body: JSON.stringify({ points }),
   });
   return requireSuccess(response, 'ERP did not confirm that the positions were saved');
+};
+
+export const getCustomerEmpties = async (customerId) => {
+  const response = await apiRequest(
+    `/method/van_app.empties.get_customer_empties_ledger?customer=${encodeURIComponent(customerId)}`
+  );
+  return requireSuccess(response, 'ERP did not return the empties').data;
 };
 
 export const getPwaSettings = async () => {

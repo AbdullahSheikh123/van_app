@@ -23,6 +23,7 @@
   "allow_rate_edit_quotation",
   "section_break_returnable",
   "enable_returnable_items",
+  "show_empties_balance",
   "returnable_items",
   "section_break_location",
   "enable_location_tracking",
@@ -148,6 +149,14 @@
    "label": "Enable Returnable Items"
   },
   {
+   "default": "0",
+   "depends_on": "enable_returnable_items",
+   "description": "Show app users how many empties each customer holds, and the ledger behind it.",
+   "fieldname": "show_empties_balance",
+   "fieldtype": "Check",
+   "label": "Show Empties Balance in App"
+  },
+  {
    "depends_on": "enable_returnable_items",
    "fieldname": "returnable_items",
    "fieldtype": "Table",
@@ -227,7 +236,7 @@
  ],
  "issingle": 1,
  "links": [],
- "modified": "2026-12-31 22:00:00.000000",
+ "modified": "2026-12-31 23:00:00.000000",
  "modified_by": "Administrator",
  "module": "Van App",
  "name": "Van App Settings",

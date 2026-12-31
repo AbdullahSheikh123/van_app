@@ -14,6 +14,7 @@ import {
 } from '../services/api';
 import SARSymbol from './SARSymbol';
 import CustomerBalance from './CustomerBalance';
+import EmptiesLedger from './EmptiesLedger';
 
 function CustomerModule({ customers, sales, payments, onAddCustomer, loadingCustomers, loadError }) {
   const [view, setView] = useState('list'); // 'list', 'create', 'statement'
@@ -639,6 +640,8 @@ function CustomerModule({ customers, sales, payments, onAddCustomer, loadingCust
         {showAddressForm && renderAddressForm()}
         {renderAddressList()}
 
+        {pwaSettings.show_empties_balance ? <EmptiesLedger customerId={selectedCustomer.id} /> : null}
+
         <div className="card">
           <h3 className="mb-4">Transaction History</h3>
           {loadingTransactions ? (
@@ -759,6 +762,7 @@ function CustomerModule({ customers, sales, payments, onAddCustomer, loadingCust
                   <th>Customer Name</th>
                   <th>Phone Number</th>
                   {customers.some(c => c.balance !== undefined && c.balance !== null) && <th>Balance</th>}
+                  {pwaSettings.show_empties_balance ? <th>Empties</th> : null}
                 </tr>
               </thead>
               <tbody>
@@ -778,11 +782,12 @@ function CustomerModule({ customers, sales, payments, onAddCustomer, loadingCust
                         <CustomerBalance balance={customer.balance} />
                       </td>
                     )}
+                    {pwaSettings.show_empties_balance ? <td className="font-semibold">{customer.empties || 0}</td> : null}
                   </tr>
                   ))
                 ) : (
                   <tr>
-                    <td colSpan={customers.some(c => c.balance !== undefined && c.balance !== null) ? 3 : 2} style={{ textAlign: 'center', padding: '2rem' }}>
+                    <td colSpan={4} style={{ textAlign: 'center', padding: '2rem' }}>
                       <div className="empty-state">
                         <div className="empty-state-icon">🔍</div>
                         <div className="empty-state-title">No customers found</div>

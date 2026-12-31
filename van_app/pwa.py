@@ -1887,6 +1887,10 @@ def get_customers_list():
 
         balances = _get_customer_balances()
 
+        from van_app.empties import get_customer_totals, show_in_app  # imports this module
+
+        empties = get_customer_totals() if show_in_app() else None
+
         for cust in customers:
             if cust["owner"] != current_user and cust["name"] not in visible_names:
                 continue
@@ -1895,6 +1899,8 @@ def get_customers_list():
                 cust["mobile_no"] = contact_mobile_map.get(cust["name"], "")
 
             cust["outstanding_amount"] = flt(balances.get(cust["name"]), 2)
+            if empties is not None:
+                cust["empties_balance"] = flt(empties.get(cust["name"]))
 
             result.append(cust)
 
@@ -6794,6 +6800,8 @@ def delete_draft_empties(doc, method=None):
 @frappe.whitelist(allow_guest=False, methods=["GET"])
 def get_pwa_settings():
     """Returns feature flags and print format config for the PWA from Van App Settings."""
+    from van_app.empties import show_in_app  # imports this module
+
     try:
         enable_tax_exclusive = 0
         print_formats = {field: "" for field in _PWA_PRINT_FORMAT_FIELDS.values()}
@@ -6819,6 +6827,7 @@ def get_pwa_settings():
                 "default_customer": default_customer,
                 "default_customer_type": _get_default_customer_type(),
                 "customer_types": _get_customer_types(),
+                "show_empties_balance": cint(show_in_app()),
                 "attach_advance_payments": cint(_attach_advance_payments()),
                 **_get_editing_settings(),
                 **get_tracking_settings(),
