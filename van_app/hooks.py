@@ -69,7 +69,8 @@ add_to_apps_screen = [
         "name": "van_app",
         "logo": "/assets/van_app/images/van-icon.svg",
         "title": "VAN",
-        "route": "/pwa",
+        "route": "/desk/van-app-settings",
+        "has_permission": "van_app.utils.can_open_settings",
     }
 ]
 
