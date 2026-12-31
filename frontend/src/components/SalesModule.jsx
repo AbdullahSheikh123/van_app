@@ -1910,7 +1910,9 @@ function SalesModule({ customers, items, sales, onAddSale, onAddCustomer, loadin
                     </select>
                     {selectedPaymentMethod && (
                       <div className="text-sm" style={{ marginTop: '8px', color: 'var(--success)', fontWeight: 500 }}>
-                        ✓ Payment will be included: Full amount ({calculateTotal().toFixed(2)}) will be allocated to {selectedPaymentMethod}
+                        {pwaSettings.attach_advance_payments
+                          ? `✓ The customer's advance is used first. The rest will be allocated to ${selectedPaymentMethod}`
+                          : `✓ Payment will be included: Full amount (${calculateTotal().toFixed(2)}) will be allocated to ${selectedPaymentMethod}`}
                       </div>
                     )}
                   </div>

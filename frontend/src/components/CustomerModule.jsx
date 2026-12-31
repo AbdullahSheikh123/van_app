@@ -630,7 +630,7 @@ function CustomerModule({ customers, sales, payments, onAddCustomer, loadingCust
               <div className="font-bold text-xl text-success"><SARSymbol size={16} /> {totalPayments.toFixed(2)}</div>
             </div>
             <div className="p-4 bg-gray-50 rounded-lg">
-              <div className="text-xs text-gray-600 mb-1">Balance</div>
+              <div className="text-xs text-gray-600 mb-1">{pwaSettings.attach_advance_payments ? 'Balance' : 'Outstanding'}</div>
               <div className="font-bold text-xl"><CustomerBalance balance={currentCustomer.balance} /></div>
             </div>
           </div>

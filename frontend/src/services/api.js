@@ -1784,6 +1784,7 @@ export const submitSalesInvoice = async (invoiceName, modeOfPayment = null) => {
       throw err;
     }
     invalidateCache('get_customers_list'); // it holds the balances
+    invalidateCache('get_customer_billing_and_payments');
     
     // Handle different response structures:
     // 1. {message: {status: "success", data: {...}}} - nested data

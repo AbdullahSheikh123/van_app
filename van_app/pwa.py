@@ -1608,12 +1608,34 @@ def _get_sales_receivable_accounts():
     return accounts
 
 
+def _attach_advance_payments():
+    """True if Van App Settings lets submitted invoices use the customer's advance payments."""
+    if not frappe.db.exists("DocType", "Van App Settings"):
+        return False
+    if not frappe.get_meta("Van App Settings").has_field("attach_advance_payments"):
+        return False
+    return bool(cint(frappe.db.get_single_value("Van App Settings", "attach_advance_payments")))
+
+
 def _get_customer_balances():
     """
-    Ledger balance per customer in the user's company: positive if the customer owes money,
-    negative if the customer has paid in advance. Counts every user's submitted documents,
-    but only sales accounts, so security deposits stay out.
+    Balance per customer in the user's company, from every user's submitted documents.
+    - Attach Advance Payments off: what ERPNext shows as outstanding on the invoices.
+    - On: the ledger balance, negative if the customer has paid in advance. Only sales
+      accounts count, so security deposits stay out.
     """
+    if not _attach_advance_payments():
+        company = _get_user_company()
+        return dict(frappe.db.sql(
+            """
+            SELECT customer, SUM(outstanding_amount)
+            FROM `tabSales Invoice`
+            WHERE docstatus = 1 {company_condition}
+            GROUP BY customer
+            """.format(company_condition="AND company = %(company)s" if company else ""),
+            {"company": company},
+        ))
+
     accounts = _get_sales_receivable_accounts()
     accounts.update(row[0] for row in frappe.db.sql(
         "SELECT DISTINCT debit_to FROM `tabSales Invoice` WHERE docstatus = 1"
@@ -4178,6 +4200,13 @@ def submit_sales_invoice():
         if not inv.set_posting_time and getdate(inv.due_date) < getdate(today()):
             _apply_due_date(inv)
 
+        # ERPNext finds the customer's unallocated payments and links them to the invoice.
+        # Saved before submitting, because ERPNext totals the advances only on the next save.
+        if _attach_advance_payments():
+            inv.allocate_advances_automatically = 1
+            inv.only_include_allocated_payments = 0
+            inv.save()
+
         # Payment method optional: if missing, treat as Credit (submit only, no Payment Entry)
         payment_mode = (inv.get("custom_mode_of_payment") or "").strip() or None
         if not payment_mode:
@@ -4238,8 +4267,18 @@ def submit_sales_invoice():
         # -------------------------------------------------
         # CREATE PAYMENT ENTRY (DRAFT)
         # -------------------------------------------------
-        # ERPNext rejects a payment above the outstanding amount, which uses the rounded total
-        amount_to_pay = flt(inv.rounded_total) or flt(inv.grand_total)
+        # Only what advances did not cover. ERPNext rejects a payment above the outstanding amount
+        amount_to_pay = flt(frappe.db.get_value("Sales Invoice", inv.name, "outstanding_amount"))
+        if amount_to_pay <= 0:
+            frappe.db.commit()
+            return {
+                "status": "success",
+                "message": "Invoice submitted and paid from the customer's advance.",
+                "data": {
+                    "invoice_name": inv.name,
+                    "payment_entry": None
+                }
+            }
         pe = frappe.get_doc({
             "doctype": "Payment Entry",
             "payment_type": "Receive",
@@ -4264,7 +4303,7 @@ def submit_sales_invoice():
                 "reference_doctype": "Sales Invoice",
                 "reference_name": inv.name,
                 "total_amount": amount_to_pay,
-                "outstanding_amount": inv.outstanding_amount,
+                "outstanding_amount": amount_to_pay,
                 "allocated_amount": amount_to_pay,
                 "exchange_rate": 1
             }]
@@ -6780,6 +6819,7 @@ def get_pwa_settings():
                 "default_customer": default_customer,
                 "default_customer_type": _get_default_customer_type(),
                 "customer_types": _get_customer_types(),
+                "attach_advance_payments": cint(_attach_advance_payments()),
                 **_get_editing_settings(),
                 **get_tracking_settings(),
                 "returnable_items": {

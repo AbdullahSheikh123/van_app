@@ -14,6 +14,7 @@
   "default_payment_method",
   "column_break_payment",
   "auto_submit_payment_entry",
+  "attach_advance_payments",
   "section_break_pricing",
   "allow_discount",
   "column_break_pricing",
@@ -91,6 +92,13 @@
    "fieldname": "auto_submit_payment_entry",
    "fieldtype": "Check",
    "label": "Auto Submit Payment Entry"
+  },
+  {
+   "default": "0",
+   "description": "When an invoice is submitted from the app, pay it from the customer's advance payments first. Customer balances then include advances. When off, balances show only the outstanding amount of invoices.",
+   "fieldname": "attach_advance_payments",
+   "fieldtype": "Check",
+   "label": "Attach Advance Payments to Invoices"
   },
   {
    "fieldname": "section_break_pricing",
@@ -219,7 +227,7 @@
  ],
  "issingle": 1,
  "links": [],
- "modified": "2026-12-30 22:00:00.000000",
+ "modified": "2026-12-31 22:00:00.000000",
  "modified_by": "Administrator",
  "module": "Van App",
  "name": "Van App Settings",
