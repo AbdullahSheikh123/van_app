@@ -62,16 +62,16 @@ ignore_links_on_delete = ["Van Driver Location"]
 
 # required_apps = []
 
-# Each item in the list will be shown as an app in the apps page
-# add_to_apps_screen = [
-# 	{
-# 		"name": "van_app",
-# 		"logo": "/assets/van_app/logo.png",
-# 		"title": "Van App",
-# 		"route": "/van_app",
-# 		"has_permission": "van_app.api.permission.has_app_permission"
-# 	}
-# ]
+# Frappe 15: tile on the apps page. Frappe 16: desktop_icon/van.json is the icon on the desktop,
+# and early versions of 16 fail to open the desktop if this hook is missing for that icon.
+add_to_apps_screen = [
+    {
+        "name": "van_app",
+        "logo": "/assets/van_app/images/van-icon.svg",
+        "title": "VAN",
+        "route": "/pwa",
+    }
+]
 
 # Includes in <head>
 # ------------------

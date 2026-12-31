@@ -1,0 +1,21 @@
+{
+ "app": "van_app",
+ "creation": "2027-01-01 00:00:00.000000",
+ "docstatus": 0,
+ "doctype": "Desktop Icon",
+ "hidden": 0,
+ "icon_type": "App",
+ "idx": 11,
+ "label": "VAN",
+ "link": "/pwa",
+ "link_type": "External",
+ "logo_url": "/assets/van_app/images/van-icon.svg",
+ "modified": "2027-01-01 12:00:00.000000",
+ "modified_by": "Administrator",
+ "name": "VAN",
+ "owner": "Administrator",
+ "parent_icon": "",
+ "restrict_removal": 0,
+ "roles": [],
+ "standard": 1
+}
