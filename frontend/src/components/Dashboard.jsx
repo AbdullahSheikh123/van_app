@@ -77,7 +77,8 @@ function Dashboard({ sales, payments, customers, loadingSales, loadingPayments, 
   const customerOverview = useMemo(() => {
     const list = customers || [];
     const withBalance = list.filter(c => c.balance > 0).length;
-    const totalOutstanding = list.reduce((sum, c) => sum + (c.balance || 0), 0);
+    // A negative balance is an advance; it must not reduce what other customers owe
+    const totalOutstanding = list.reduce((sum, c) => sum + Math.max(c.balance || 0, 0), 0);
     return { total: list.length, withBalance, totalOutstanding };
   }, [customers]);
 

@@ -115,9 +115,11 @@ function AppContent({ onLogout }) {
 
   const fetchCustomers = useCallback(async (force = false) => {
     if (!isAuthenticated) return;
-    if (!force && loadedRefs.current.customers) return;
+    const refreshing = loadedRefs.current.customers;
+    if (!force && refreshing) return;
 
-    setDataStatus(prev => ({ ...prev, customers: 'loading' }));
+    // On a refresh, keep showing the current list
+    if (!refreshing) setDataStatus(prev => ({ ...prev, customers: 'loading' }));
     setCustomersError('');
     try {
       const customersData = await getCustomers();
@@ -126,6 +128,7 @@ function AppContent({ onLogout }) {
       setDataStatus(prev => ({ ...prev, customers: 'loaded' }));
     } catch (error) {
       console.error('Error fetching customers:', error);
+      if (refreshing) return;
       loadedRefs.current.customers = false;
       setCustomersError(error.message || 'Unknown error');
       setDataStatus(prev => ({ ...prev, customers: 'error' }));
@@ -301,19 +304,19 @@ function AppContent({ onLogout }) {
         switch (currentView) {
           case 'dashboard':
             // Dashboard only needs customers, sales, payments (not items — saves 1 request)
-            await Promise.all([fetchCustomers(), fetchSales(), fetchPayments()]);
+            await Promise.all([fetchCustomers(true), fetchSales(), fetchPayments()]);
             break;
           case 'sales':
             await Promise.all([fetchCustomers(), fetchSales(), fetchItems()]);
             break;
           case 'customers':
-            await fetchCustomers();
+            await fetchCustomers(true); // balances change; still served from the 5 minute cache
             break;
           case 'returns':
             await Promise.all([fetchCustomers(), fetchSales(), fetchItems()]);
             break;
           case 'payments':
-            await Promise.all([fetchCustomers(), fetchSales(), fetchPayments()]);
+            await Promise.all([fetchCustomers(true), fetchSales(), fetchPayments()]);
             break;
           case 'stock':
             await fetchItems();

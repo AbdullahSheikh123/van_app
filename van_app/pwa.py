@@ -1608,6 +1608,52 @@ def _get_sales_receivable_accounts():
     return accounts
 
 
+def _get_customer_balances():
+    """
+    Ledger balance per customer in the user's company: positive if the customer owes money,
+    negative if the customer has paid in advance. Counts every user's submitted documents,
+    but only sales accounts, so security deposits stay out.
+    """
+    accounts = _get_sales_receivable_accounts()
+    accounts.update(row[0] for row in frappe.db.sql(
+        "SELECT DISTINCT debit_to FROM `tabSales Invoice` WHERE docstatus = 1"
+    ) if row[0])
+
+    # Companies that book advances in a separate account, instead of the receivable account
+    advance_companies = frappe.get_all(
+        "Company",
+        filters={"book_advance_payments_in_separate_party_account": 1},
+        fields=["name", "default_advance_received_account"],
+    )
+    if advance_companies:
+        accounts.update(c["default_advance_received_account"] for c in advance_companies)
+        accounts.update(frappe.get_all(
+            "Party Account",
+            filters={
+                "parenttype": ["in", ["Customer", "Customer Group"]],
+                "company": ["in", [c["name"] for c in advance_companies]],
+            },
+            pluck="advance_account",
+        ))
+    accounts.discard(None)
+    accounts.discard("")
+    if not accounts:
+        return {}
+
+    company = _get_user_company()
+    return dict(frappe.db.sql(
+        """
+        SELECT party, SUM(debit_in_account_currency - credit_in_account_currency)
+        FROM `tabGL Entry`
+        WHERE party_type = 'Customer' AND is_cancelled = 0
+          AND account IN %(accounts)s
+          {company_condition}
+        GROUP BY party
+        """.format(company_condition="AND company = %(company)s" if company else ""),
+        {"accounts": list(accounts), "company": company},
+    ))
+
+
 def _get_user_cost_center(company):
     """
     Get cost center from current user's User Permission (allow=Cost Center).
@@ -1682,7 +1728,7 @@ def _show_all_customers():
 @frappe.whitelist(allow_guest=False, methods=["GET"])
 def get_customers_list():
     """
-    API: Customers list with calculated outstanding balance
+    API: Customers list with ledger balance
 
     Only for logged-in users. Shows customers assigned to the current user:
     - Sales Team: Customer's Sales Team contains current user's Sales Person (Employee -> Sales Person), OR
@@ -1693,8 +1739,7 @@ def get_customers_list():
 
     Used by Sales, Quotations, Sales Orders, Returns, and Payment Collection.
 
-    Outstanding:
-    - ONLY for invoices created by the logged-in user
+    outstanding_amount: see _get_customer_balances. Negative means an advance.
     """
 
     try:
@@ -1818,16 +1863,7 @@ def get_customers_list():
                 "Customer", filters={"disabled": 0}, pluck="name", limit_page_length=0
             ))
 
-        # Outstanding of invoices created by this user, for all customers in one query
-        outstanding_by_customer = dict(frappe.db.sql(
-            """
-            SELECT customer, SUM(outstanding_amount)
-            FROM `tabSales Invoice`
-            WHERE owner = %s AND docstatus = 1
-            GROUP BY customer
-            """,
-            (current_user,),
-        ))
+        balances = _get_customer_balances()
 
         for cust in customers:
             if cust["owner"] != current_user and cust["name"] not in visible_names:
@@ -1836,7 +1872,7 @@ def get_customers_list():
             if not cust.get("mobile_no"):
                 cust["mobile_no"] = contact_mobile_map.get(cust["name"], "")
 
-            cust["outstanding_amount"] = flt(outstanding_by_customer.get(cust["name"]))
+            cust["outstanding_amount"] = flt(balances.get(cust["name"]), 2)
 
             result.append(cust)
 

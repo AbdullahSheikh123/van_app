@@ -1783,6 +1783,7 @@ export const submitSalesInvoice = async (invoiceName, modeOfPayment = null) => {
       err.response = response;
       throw err;
     }
+    invalidateCache('get_customers_list'); // it holds the balances
     
     // Handle different response structures:
     // 1. {message: {status: "success", data: {...}}} - nested data
@@ -2146,6 +2147,7 @@ export const submitSalesReturn = async (returnInvoice, createPayment = false, mo
       method: 'POST',
       body: JSON.stringify(body),
     });
+    invalidateCache('get_customers_list'); // it holds the balances
     
     let data = response;
     if (response && response.message && typeof response.message === 'object' && response.message.data) {

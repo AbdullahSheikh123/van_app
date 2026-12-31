@@ -2,6 +2,7 @@ import * as React from 'react';
 import { useState, useEffect } from 'react';
 import { Plus, Search, Loader2, X } from 'lucide-react';
 import SARSymbol from './SARSymbol';
+import CustomerBalance from './CustomerBalance';
 import SuccessDialog from './SuccessDialog';
 import { createPaymentEntry, getOutstandingInvoicesForPayment, getPaymentEntryDetails, getPaymentMethods, openPrintPdf } from '../services/api';
 import { Trash2 } from 'lucide-react';
@@ -362,7 +363,7 @@ function PaymentModule({ customers, sales, payments, onAddPayment, loadingCustom
                           <div className="font-semibold">{customer.custom_customer_name_english || customer.name}</div>
                           {customer.balance !== undefined && customer.balance !== null && (
                             <div className="text-sm text-gray-600 mt-1">
-                              Balance: <SARSymbol size={16} /> {customer.balance.toFixed(2)}
+                              Balance: <CustomerBalance balance={customer.balance} />
                             </div>
                           )}
                         </div>
@@ -418,7 +419,7 @@ function PaymentModule({ customers, sales, payments, onAddPayment, loadingCustom
                       </div>
                       {selectedCustomer.balance !== undefined && selectedCustomer.balance !== null && (
                         <div style={{ fontSize: '0.875rem', color: 'var(--gray-600)', marginTop: '4px' }}>
-                          Balance: <SARSymbol size={14} /> {selectedCustomer.balance.toFixed(2)}
+                          Balance: <CustomerBalance balance={selectedCustomer.balance} size={14} />
                   </div>
                 )}
                       {loadingInvoices && (

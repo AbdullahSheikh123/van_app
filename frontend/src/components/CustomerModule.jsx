@@ -13,6 +13,7 @@ import {
   cleanPhoneInput
 } from '../services/api';
 import SARSymbol from './SARSymbol';
+import CustomerBalance from './CustomerBalance';
 
 function CustomerModule({ customers, sales, payments, onAddCustomer, loadingCustomers, loadError }) {
   const [view, setView] = useState('list'); // 'list', 'create', 'statement'
@@ -588,6 +589,9 @@ function CustomerModule({ customers, sales, payments, onAddCustomer, loadingCust
     const totalSales = customerSales.reduce((sum, s) => sum + (s.total || s.amount || 0), 0);
     const totalPayments = customerPayments.reduce((sum, p) => sum + (p.amount || 0), 0);
 
+    // The list may have been refreshed since this customer was opened
+    const currentCustomer = customers.find(c => c.id === selectedCustomer.id) || selectedCustomer;
+
     return (
       <div className="customer-statement fade-in">
         <div className="flex-between mb-6">
@@ -626,8 +630,8 @@ function CustomerModule({ customers, sales, payments, onAddCustomer, loadingCust
               <div className="font-bold text-xl text-success"><SARSymbol size={16} /> {totalPayments.toFixed(2)}</div>
             </div>
             <div className="p-4 bg-gray-50 rounded-lg">
-              <div className="text-xs text-gray-600 mb-1">Outstanding</div>
-              <div className="font-bold text-xl text-danger"><SARSymbol size={16} /> {(totalSales - totalPayments).toFixed(2)}</div>
+              <div className="text-xs text-gray-600 mb-1">Balance</div>
+              <div className="font-bold text-xl"><CustomerBalance balance={currentCustomer.balance} /></div>
             </div>
           </div>
         </div>
@@ -770,8 +774,8 @@ function CustomerModule({ customers, sales, payments, onAddCustomer, loadingCust
                     <td className="font-semibold">{customer.custom_customer_name_english || customer.name || '-'}</td>
                     <td>{customer.mobile || '-'}</td>
                     {customers.some(c => c.balance !== undefined && c.balance !== null) && (
-                      <td className="font-semibold" style={{ color: (customer.balance || 0) > 0 ? 'var(--danger)' : 'var(--gray-600)' }}>
-                        <SARSymbol size={16} /> {(customer.balance || 0).toFixed(2)}
+                      <td className="font-semibold">
+                        <CustomerBalance balance={customer.balance} />
                       </td>
                     )}
                   </tr>
